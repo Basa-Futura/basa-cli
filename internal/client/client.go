@@ -6,6 +6,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -681,6 +682,70 @@ func (c *Client) ContactRaw(ctx context.Context, teamID int64, id string) (json.
 	return raw, nil
 }
 
+// ContactVersion reads a contact and returns only its ETag: the version an
+// edit must name in If-Match. It is "" when the server sent none, which means
+// a server from before the API's first write (web PR 687), where the PATCH
+// route does not exist.
+func (c *Client) ContactVersion(ctx context.Context, teamID int64, id string) (string, error) {
+	_, header, err := c.do(ctx, http.MethodGet, c.contactPath(teamID, id), nil, nil)
+	if err != nil {
+		return "", err
+	}
+	return header.Get("ETag"), nil
+}
+
+// ContactUpdate is the body of a contact edit, keyed by API field (name,
+// email, notes). Only the keys present are sent, so a field not given is left
+// alone. A nil value is sent as JSON null, which clears the team's value: for
+// name and email, the person's own account value then shows again.
+type ContactUpdate map[string]*string
+
+// UpdateContact edits this team's view of a contact. version is the ETag a
+// read returned, sent back exactly as received: a weak W/"…" form included,
+// since a compressing proxy may have weakened it and the server accepts it.
+//
+// The server answers 200 with the contact as it now stands, including when
+// the edit was already in place. A 412 (fail.ErrStaleVersion) means someone
+// else changed the contact after the read, and nothing was written.
+func (c *Client) UpdateContact(ctx context.Context, teamID int64, id, version string, fields ContactUpdate) (*Contact, error) {
+	body, err := c.updateContact(ctx, teamID, id, version, fields)
+	if err != nil {
+		return nil, err
+	}
+	var envelope struct {
+		Data Contact `json:"data"`
+	}
+	if err := decode(body, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope.Data, nil
+}
+
+// UpdateContactRaw is UpdateContact for --json: the server's reply, undecoded.
+func (c *Client) UpdateContactRaw(ctx context.Context, teamID int64, id, version string, fields ContactUpdate) (json.RawMessage, error) {
+	body, err := c.updateContact(ctx, teamID, id, version, fields)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if err := decode(body, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func (c *Client) updateContact(ctx context.Context, teamID int64, id, version string, fields ContactUpdate) ([]byte, error) {
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		return nil, fail.Usagef("Could not build the request: %v", err)
+	}
+	header := http.Header{}
+	header.Set("If-Match", version)
+
+	body, _, err := c.do(ctx, http.MethodPatch, c.contactPath(teamID, id), payload, header)
+	return body, err
+}
+
 func (c *Client) contactsPath(teamID int64, filters ContactFilters) string {
 	path := fmt.Sprintf("/api/v1/teams/%d/contacts", teamID)
 	if q := filters.query(); len(q) > 0 {
@@ -934,34 +999,16 @@ func (c *Client) searchPath(filters SearchFilters) string {
 }
 
 func (c *Client) get(ctx context.Context, path string, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	body, _, err := c.do(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
-		return fail.Usagef("Could not build the request: %v", err)
-	}
-
-	req.Header.Set("Accept", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fail.Unreachable(c.env, c.baseURL)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		// A reply that is complete JSON but shorter than declared is a dropped
-		// connection, not an answer. Decoding what did arrive would report the
-		// first part of a result as the whole of one.
-		return fail.Wrap(fail.CodeUsage, "The connection was cut off before the server finished its reply — try again.", err)
-	}
-
-	if err := c.statusError(resp.StatusCode, resp.Header, body); err != nil {
 		return err
 	}
+	return decode(body, into)
+}
 
+// decode unmarshals a successful reply into a command's type. A nil target
+// means the caller wanted only the status.
+func decode(body []byte, into any) error {
 	if into == nil {
 		return nil
 	}
@@ -971,6 +1018,53 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 	}
 
 	return nil
+}
+
+// do sends one request and hands back a successful reply's body and headers;
+// any other status is already the CLI's error. A non-nil body is sent as JSON.
+// header carries what a particular call adds (If-Match), on top of the auth
+// and Accept every request sends.
+func (c *Client) do(ctx context.Context, method, path string, body []byte, header http.Header) ([]byte, http.Header, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
+	if err != nil {
+		return nil, nil, fail.Usagef("Could not build the request: %v", err)
+	}
+
+	for key, values := range header {
+		req.Header[key] = values
+	}
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, nil, fail.Unreachable(c.env, c.baseURL)
+	}
+	defer resp.Body.Close()
+
+	reply, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		// A reply that is complete JSON but shorter than declared is a dropped
+		// connection, not an answer. Decoding what did arrive would report the
+		// first part of a result as the whole of one.
+		return nil, nil, fail.Wrap(fail.CodeUsage, "The connection was cut off before the server finished its reply — try again.", err)
+	}
+
+	if err := c.statusError(resp.StatusCode, resp.Header, reply); err != nil {
+		return nil, nil, err
+	}
+
+	return reply, resp.Header, nil
 }
 
 // statusError maps HTTP status onto the CLI's exit-code contract. Each branch
@@ -1004,11 +1098,35 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 		return fail.RateLimited(retryAfter(header, time.Now()))
 
 	case http.StatusUnprocessableEntity:
+		// Laravel's top-level message names the first problem and counts the
+		// rest ("(and 1 more error)"). With more than one, every message is
+		// shown, one a line, so each names the flag to fix.
+		if msgs := fieldErrors(body); len(msgs) > 1 {
+			return fail.Usage(strings.Join(msgs, "\n"))
+		}
 		msg, _ := apiMessage(body)
 		if msg == "" {
 			msg = "The request was rejected as invalid."
 		}
 		return fail.Usage(msg)
+
+	case http.StatusPreconditionFailed:
+		// A write's If-Match was stale: the record changed since it was read,
+		// and nothing was written. A command words this for what it was doing;
+		// the server's own copy is the fallback.
+		msg, hint := apiMessage(body)
+		if msg == "" {
+			msg = "The record changed since it was read, so nothing was saved."
+		}
+		return fail.StaleVersion(msg, hint)
+
+	case http.StatusPreconditionRequired:
+		// Every write this CLI sends carries If-Match, so a 428 means basa
+		// built the request wrong. Nothing the operator typed can fix it.
+		return fail.UsageHint(
+			"The server refused the edit because basa sent no version with it (428).",
+			"This is a bug in basa — report it with the command you ran.",
+		)
 
 	case http.StatusServiceUnavailable:
 		// Unlike the other 5xx, a 503 is often something the operator can act
@@ -1060,6 +1178,44 @@ func retryAfter(header http.Header, now time.Time) time.Duration {
 	}
 
 	return 0
+}
+
+// fieldErrors is every message in a 422's `errors`, in the order the server
+// listed the fields (which is the order of its rules), each message once. It
+// walks the object rather than decoding it into a map, because a map would
+// shuffle that order on every run.
+func fieldErrors(body []byte) []string {
+	var payload struct {
+		Errors json.RawMessage `json:"errors"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil || len(payload.Errors) == 0 {
+		return nil
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(payload.Errors))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil
+	}
+
+	var out []string
+	seen := map[string]bool{}
+	for dec.More() {
+		if _, err := dec.Token(); err != nil { // the field name
+			return nil
+		}
+		var msgs []string
+		if err := dec.Decode(&msgs); err != nil {
+			return nil
+		}
+		for _, m := range msgs {
+			if m != "" && !seen[m] {
+				seen[m] = true
+				out = append(out, m)
+			}
+		}
+	}
+
+	return out
 }
 
 // apiMessage pulls Laravel's conventional `message` field, plus our `hint`.

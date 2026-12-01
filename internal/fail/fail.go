@@ -220,6 +220,18 @@ func GatewayTimeout(env string) *Error {
 	}
 }
 
+// ErrStaleVersion is the cause carried by StaleVersion, so the command that
+// sent the write can tell a 412 apart and say what to do in its own terms.
+var ErrStaleVersion = errors.New("stale version")
+
+// StaleVersion is a 412: a write named the version it was made against, and
+// the record has changed since, so nothing was written. It is exit 1 rather
+// than a code of its own: what the operator does next, run it again, is what
+// they do for any other usage error.
+func StaleVersion(msg, hint string) *Error {
+	return &Error{Code: CodeUsage, Msg: msg, Hint: hint, cause: ErrStaleVersion}
+}
+
 func Wrap(code int, msg string, cause error) *Error {
 	return &Error{Code: code, Msg: msg, cause: cause}
 }
