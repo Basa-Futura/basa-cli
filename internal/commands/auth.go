@@ -230,12 +230,20 @@ func refuseArgsWithoutEchoing() cobra.PositionalArgs {
 // the path: the config stores only the base URL, and a token minted under the
 // old name keeps working, because the API it is used against did not move.
 //
-// No ?scope= is sent. The parameter exists, but an absent scope means "no
-// preference" and the server then grants its own vocabulary — which is the
-// answer we want, and one fewer thing to keep in step with it.
+// The scope names the abilities the CLI's commands need: read for everything,
+// update for `contacts edit`. It has to be sent. A pairing with no scope gets
+// only read since the API's first write (web PR 687), and an ability is never
+// granted unless a client asks for it. The server intersects the request with
+// what it honours, so a server from before update simply grants read, and the
+// consent screen lists what will be granted.
+//
+// "+" is the query-string form of the space between the two, which the server
+// splits on.
 func pairURL(baseURL string) string {
-	return strings.TrimRight(baseURL, "/") + "/auth/authorize"
+	return strings.TrimRight(baseURL, "/") + "/auth/authorize?" + pairScope.Encode()
 }
+
+var pairScope = url.Values{"scope": {"read update"}}
 
 // stdinIsTerminal is the one interactivity test in this package. The prompt and
 // the browser open must agree about it: a piped login is automation, and

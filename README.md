@@ -70,8 +70,10 @@ It prints a link to an approval page in Basa and opens it for you. Approve there
 the token and shows it **once**, with a copy button. Copy it, come back to the terminal, and paste it
 at the prompt.
 
-The token can read the same things you can already see in Basa, and nothing else. The approval page
-decides that, so there is nothing to pick and nothing to get wrong. If you lose the token, run the
+The token can read the same things you can already see in Basa, and edit your team's contacts where
+you could edit them there, and nothing else. The approval page lists both, so there is nothing to pick
+and nothing to get wrong. A login made before Basa offered editing can only read; run
+`basa auth login` again to approve editing. If you lose the token, run the
 command again — a fresh one costs nothing, and the old one dies on its own.
 
 It is not echoed when you paste it, and it is never accepted as a command argument — that would
@@ -109,6 +111,7 @@ Run `basa` on its own at any time to see the available commands.
 | `basa contracts show <id>` | Where one contract stands |
 | `basa contacts list` | Who is in our talent network |
 | `basa contacts show <id>` | One contact's details, socials and our notes |
+| `basa contacts edit <id>` | Change our name, email or notes for someone |
 | `basa search <term>` | Where is that project, deal or contract, by name |
 | `basa notifications list` | What is new for me |
 | `basa notifications show <id>` | The full text of one notification |
@@ -334,6 +337,38 @@ data, and live under `basa deals`: `basa deals list --contact <id>` lists one pe
 
 In the table, followers are rounded (`48.2K`) and the platform marked preferred comes first.
 Engagement is a whole percent (`3.1%`), shown exactly as the web shows it.
+
+#### Editing a contact
+
+`basa contacts edit <id>` changes your team's name, email or notes for someone. Only what you pass
+changes, and it changes for your team alone, as in the web.
+
+```
+$ basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --notes "Prefers email." -e staging
+Saved.
+Environment  staging
+Team         Acme Agency
+Contact      9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10
+...
+Notes        Prefers email.
+```
+
+| Flag | Effect |
+|---|---|
+| `--name` | Your team's name for them; `""` shows their own account name again |
+| `--email` | Your team's email for them; `""` shows their own account email again |
+| `--notes` | Your team's notes, replacing what is there; `""` clears them |
+| `--notes-file` | Read the notes from a file, or `-` for standard input (an empty file is refused) |
+
+What it prints is the contact as `show` will show it from now on.
+
+**It never overwrites someone else's change.** `basa` reads the contact just before saving and sends
+the version it read. If someone changed the contact in between, nothing is saved, `basa` says so and
+exits `1`: look with `basa contacts show <id>`, then run the edit again.
+
+**It needs a login that approved editing.** A login from before Basa offered editing can only read,
+and `edit` exits `3` asking you to run `basa auth login` again. A token in `BASA_TOKEN` needs
+**Update** ticked when it is created under API Tokens. Socials and tags are not editable here yet.
 
 ### Notifications
 
