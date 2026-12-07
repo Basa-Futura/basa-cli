@@ -77,7 +77,7 @@ func (s *editServer) handler(w http.ResponseWriter, r *http.Request) {
 func editHarness(t *testing.T) (*harness, *editServer) {
 	t.Helper()
 	s := &editServer{
-		abilities:   `["read","update"]`,
+		abilities:   `["read","contact.update"]`,
 		getETag:     `"` + anaID + `.3.ab12"`,
 		patchStatus: http.StatusOK,
 		patchBody:   editedContactBody,
@@ -336,7 +336,7 @@ func TestContactsEditWithAReadOnlyTokenFromTheEnvironment(t *testing.T) {
 		t.Errorf("exit %d, want 3", code)
 	}
 	want := "The token in BASA_TOKEN can only read, so it cannot edit contacts.\n" +
-		"Create a token with Update ticked in Basa under settings, then API Tokens, and use that instead.\n"
+		"Create a token with Edit contacts ticked in Basa under settings, then API Tokens, and use that instead.\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
@@ -350,6 +350,33 @@ func TestContactsEditWithAReadOnlyTokenFromTheEnvironment(t *testing.T) {
 func TestContactsEditWithAReadOnlyLogin(t *testing.T) {
 	h, s := editHarness(t)
 	s.abilities = `["read"]`
+	t.Setenv(config.EnvVarToken, "")
+	withStdin(t, "42|stored\n")
+	if _, stderr, code := h.run("auth", "login", "--env", "local"); code != 0 {
+		t.Fatalf("login exited %d:\n%s", code, stderr)
+	}
+
+	_, stderr, code := h.run("contacts", "edit", anaID, "--notes", "x", "--env", "local")
+
+	if code != 3 {
+		t.Errorf("exit %d, want 3", code)
+	}
+	want := "Your login to local can only read, so it cannot edit contacts.\n" +
+		"Log in again and approve editing: basa auth login --env local\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	if s.patched {
+		t.Error("sent a PATCH, want none")
+	}
+}
+
+// A token minted between web PRs 687 and 691 holds the coarse `update`, which
+// the server now refuses for every write. Logging in again asks for
+// contact.update, so that is the answer, before any PATCH is sent.
+func TestContactsEditRefusesTheRetiredUpdateAbility(t *testing.T) {
+	h, s := editHarness(t)
+	s.abilities = `["read","update"]`
 	t.Setenv(config.EnvVarToken, "")
 	withStdin(t, "42|stored\n")
 	if _, stderr, code := h.run("auth", "login", "--env", "local"); code != 0 {

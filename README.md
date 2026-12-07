@@ -366,9 +366,10 @@ What it prints is the contact as `show` will show it from now on.
 the version it read. If someone changed the contact in between, nothing is saved, `basa` says so and
 exits `1`: look with `basa contacts show <id>`, then run the edit again.
 
-**It needs a login that approved editing.** A login from before Basa offered editing can only read,
-and `edit` exits `3` asking you to run `basa auth login` again. A token in `BASA_TOKEN` needs
-**Update** ticked when it is created under API Tokens. Socials and tags are not editable here yet.
+**It needs a login that approved editing contacts.** A login from before v0.1.13 cannot edit (Basa
+replaced the general "update" permission with one per kind of record), and `edit` exits `3` asking
+you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Edit contacts** ticked when it is
+created under API Tokens. Socials and tags are not editable here yet.
 
 ### Notifications
 

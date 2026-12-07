@@ -16,8 +16,10 @@ import (
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
 
-// The ability a token needs to edit, as the server names it (web PR 687).
-const updateAbility = "update"
+// The ability a token needs to edit a contact, as the server names it. Web PR
+// 691 replaced the coarse `update` (PR 687) with per-resource abilities and
+// refuses `update` for every write, so a token holding only that is read-only.
+const contactUpdateAbility = "contact.update"
 
 func newContactsEditCmd(deps *Deps) *cobra.Command {
 	var name, email, notes, notesFile string
@@ -41,8 +43,8 @@ basa reads the contact just before saving and sends the version it read, so
 an edit never silently overwrites one someone else made in the meantime. If
 that happens, nothing is saved and basa says so; run the edit again.
 
-Editing needs a login that approved editing. Logins made before the server
-offered it can only read: run basa auth login again.`,
+Editing needs a login that approved editing contacts. Logins from before
+v0.1.13 cannot edit: run basa auth login again.`,
 		Example: `  basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --notes "Prefers email." --env staging
   basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --name "Ana Souza" --email ana@example.com
   basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --email ""
@@ -183,7 +185,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 		)
 	}
 
-	if !slices.Contains(me.Token.Abilities, updateAbility) {
+	if !slices.Contains(me.Token.Abilities, contactUpdateAbility) {
 		return readOnlyToken(env, envWasNamed(deps))
 	}
 
@@ -207,16 +209,17 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 	})
 }
 
-// readOnlyToken is a token without update. Exit 3, "log in", because that is
-// the fix for a stored login: every one from before the server's first write
-// was reduced to read, and logging in again asks for update. A token in
-// BASA_TOKEN was made by hand, so the fix there is a new one.
+// readOnlyToken is a token without contact.update. Exit 3, "log in", because
+// that is the fix for a stored login: logins from before the server's first
+// write were reduced to read, ones from v0.1.12 hold the retired `update`, and
+// logging in again asks for contact.update. A token in BASA_TOKEN was made by
+// hand, so the fix there is a new one.
 func readOnlyToken(env string, named bool) error {
 	if strings.TrimSpace(os.Getenv(config.EnvVarToken)) != "" {
 		return &fail.Error{
 			Code: fail.CodeAuth,
 			Msg:  "The token in " + config.EnvVarToken + " can only read, so it cannot edit contacts.",
-			Hint: "Create a token with Update ticked in Basa under settings, then API Tokens, and use that instead.",
+			Hint: "Create a token with Edit contacts ticked in Basa under settings, then API Tokens, and use that instead.",
 		}
 	}
 
