@@ -60,7 +60,7 @@ func TestTagsListRendersATable(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if call.path != "/api/v1/teams/7/tags" {
+	if call.path != "/api/v1/teams/Xz4mP/tags" {
 		t.Errorf("path = %q, want the team's tags", call.path)
 	}
 	want := "" +

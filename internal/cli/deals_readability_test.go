@@ -15,7 +15,7 @@ import (
 func dealJSON(id, statusSlug, statusLabel, project, brand, counterparty, updated string) string {
 	return fmt.Sprintf(`{"id":%q,"stage":{"slug":"outreach","label":"Outreach"},`+
 		`"status":{"slug":%q,"label":%q},"project":{"id":"%s-id","name":%q},"brand":{"name":%q},`+
-		`"role":{"name":"Nano Outreach"},"counterparty":{"name":%q},"assigned_to":"Dana Reed",`+
+		`"role":{"name":"Nano Outreach"},"counterparty":{"name":%q},"assigned_to":{"name":"Dana Reed"},`+
 		`"sent_at":null,"updated_at":%q}`,
 		id, statusSlug, statusLabel, strings.ReplaceAll(project, " ", "-"), project, brand, counterparty, updated)
 }

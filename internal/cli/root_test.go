@@ -14,8 +14,8 @@ import (
 	"github.com/Basa-Futura/basa-cli/internal/config"
 )
 
-const meBody = `{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-  "teams":[{"id":7,"name":"Acme Agency","personal":false}],
+const meBody = `{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
+  "teams":[{"id":"Xz4mP","name":"Acme Agency","personal":false}],
   "token":{"name":"basa-cli","abilities":["read"],"expires_at":null}}}`
 
 // harness stands up a fake Basa API and a throwaway config dir, then returns a
@@ -144,14 +144,14 @@ func TestMeEmitsTheAPIShapeForJSON(t *testing.T) {
 
 	var payload struct {
 		Data struct {
-			ID    int64  `json:"id"`
+			ID    string `json:"id"`
 			Email string `json:"email"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 		t.Fatalf("stdout is not valid JSON: %v\n%s", err, stdout)
 	}
-	if payload.Data.ID != 42 || payload.Data.Email != "dana@example.test" {
+	if payload.Data.ID != "bR8kT" || payload.Data.Email != "dana@example.test" {
 		t.Fatalf("unexpected payload: %+v", payload.Data)
 	}
 }
@@ -474,8 +474,8 @@ func TestVersionPrints(t *testing.T) {
 // column and the global session window — so `auth status` has a real timestamp
 // to show and must show it rather than a description.
 func TestStatusShowsTheExpiryTheServerReports(t *testing.T) {
-	const body = `{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-	  "teams":[{"id":7,"name":"Acme Agency","personal":false}],
+	const body = `{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
+	  "teams":[{"id":"Xz4mP","name":"Acme Agency","personal":false}],
 	  "token":{"name":"Basa CLI (paired)","abilities":["read"],
 	  "expires_at":"2026-09-01T18:30:00+00:00"}}}`
 

@@ -493,7 +493,7 @@ Marked unread.
 keeps the time it was first read. `read --all` marks every unread notification up to the newest one
 when it starts, so one that arrives meanwhile stays unread; a script that listed the feed earlier can
 pass the `created_at` of the newest one it showed with `--until`. With `--json`, `read --all` prints
-`{"updated": n}`. There is no `unread --all`.
+`{"data": {"updated": n}}`. There is no `unread --all`.
 
 It needs **Edit** ticked on the **Notifications** row when you log in (or, for `BASA_TOKEN`, when you
 create the token); without it, `basa` says so and exits `3`.
@@ -529,7 +529,7 @@ project   0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f  Acme Agency  Acme Spring Launch 
 deal      K3mQz                                 Acme Agency  Dana Reed                   Acme Spring Launch  Outreach Sent
 contract  Xq7Lp                                 Northwind    Acme Partnership Agreement  —                   Ready for Signature
 Showing 1–3 of 87. Next: --page 2. Or narrow it with --type or --team.
-Show one: basa projects show 0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f --env staging --team 7
+Show one: basa projects show 0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f --env staging --team Xz4mP
 ```
 
 Several words are one term, so `basa search dana reed` needs no quotes.

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -120,4 +121,15 @@ func teamRefusal(env string, named bool, me *client.Me, team client.Team, abilit
 		fmt.Sprintf("Your access on %s does not let you %s.", team.Name, doWhat),
 		hint,
 	)
+}
+
+// keepRequestID carries the server's request id from the refusal a command is
+// rewording onto the words it chose, so the "Request id:" line support asks
+// for survives the rewording.
+func keepRequestID(from error, to error) error {
+	var e *fail.Error
+	if errors.As(to, &e) && e.RequestID == "" {
+		e.RequestID = fail.RequestIDOf(from)
+	}
+	return to
 }

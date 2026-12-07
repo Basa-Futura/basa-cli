@@ -13,13 +13,13 @@ const contractsBody = `{"data":[
   {"id":"Qp7Wn","name":"Spring Campaign agreement",
    "status":{"slug":"ready_for_signature","label":"Ready for Signature"},
    "sequence":1,"deal":{"id":"K3mQz"},
-   "sender_team":{"id":7,"name":"Acme Agency"},
+   "sender_team":{"id":"Xz4mP","name":"Acme Agency"},
    "recipient":"Sam Rivera","signed_at":null,"declined_at":null,
    "updated_at":"2026-08-18T09:30:00+00:00"},
   {"id":"Rt2Bk","name":"Quick agreement",
    "status":{"slug":"draft","label":"Draft"},
    "sequence":1,"deal":null,
-   "sender_team":{"id":7,"name":"Acme Agency"},
+   "sender_team":{"id":"Xz4mP","name":"Acme Agency"},
    "recipient":"Jordan Lee","signed_at":null,"declined_at":null,
    "updated_at":"2026-08-17T09:30:00+00:00"}
 ],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
@@ -212,7 +212,7 @@ func TestContractsListWarnsWhenTruncated(t *testing.T) {
 func TestContractsShowRendersARecord(t *testing.T) {
 	single := `{"data":{"id":"Qp7Wn","name":"Spring Campaign agreement",
 	  "status":{"slug":"signed","label":"Signed"},"sequence":2,
-	  "deal":{"id":"K3mQz"},"sender_team":{"id":7,"name":"Acme Agency"},
+	  "deal":{"id":"K3mQz"},"sender_team":{"id":"Xz4mP","name":"Acme Agency"},
 	  "recipient":"Sam Rivera","signed_at":"2026-08-18T09:30:00+00:00",
 	  "declined_at":null,"updated_at":"2026-08-18T09:30:00+00:00"}}`
 

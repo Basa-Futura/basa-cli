@@ -16,14 +16,14 @@ const searchProjectID = "0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f"
 // basa-web), spread over the two teams meWith gives ids 7 and 8: a project and
 // a deal in Acme Agency, a contract in Northwind. One page of three out of 87.
 const searchBody = `{"data":[
-  {"type":"project","id":"` + searchProjectID + `","team":7,
+  {"type":"project","id":"` + searchProjectID + `","team":"Xz4mP",
    "title":"Acme Spring Launch","subtitle":"Acme Beverages","status":null},
-  {"type":"deal","id":"K3mQz","team":7,"title":"Dana Reed","subtitle":"Acme Spring Launch",
+  {"type":"deal","id":"K3mQz","team":"Xz4mP","title":"Dana Reed","subtitle":"Acme Spring Launch",
    "status":{"slug":"outreach_sent","label":"Outreach Sent"}},
-  {"type":"contract","id":"Xq7Lp","team":8,"title":"Acme Partnership Agreement","subtitle":null,
+  {"type":"contract","id":"Xq7Lp","team":"Hb2Rt","title":"Acme Partnership Agreement","subtitle":null,
    "status":{"slug":"ready_for_signature","label":"Ready for Signature"}}
 ],"meta":{"current_page":1,"last_page":29,"per_page":3,"total":87,
-  "counts":{"project":3,"deal":72,"contract":12},"teams":[7,8]}}`
+  "counts":{"project":3,"deal":72,"contract":12},"teams":["Xz4mP","Hb2Rt"]}}`
 
 type searchCall struct {
 	meHits     int
@@ -85,7 +85,7 @@ func TestSearchRendersHitsInTheServersOrder(t *testing.T) {
 		"local · \"acme\" · Acme Agency, Northwind\n" +
 		"87 hits · 3 projects · 72 deals · 12 contracts\n" +
 		"Showing 1–3 of 87. Next: --page 2. Or narrow it with --type or --team.\n" +
-		"Show one: basa projects show " + searchProjectID + " --env local --team 7\n"
+		"Show one: basa projects show " + searchProjectID + " --env local --team Xz4mP\n"
 	if stderr != wantErr {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, wantErr)
 	}
@@ -128,7 +128,7 @@ func TestSearchForwardsItsFlags(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	want := map[string]string{"q": "acme", "team": "8", "type": "deal,contract", "per_page": "50", "page": "2"}
+	want := map[string]string{"q": "acme", "team": "Hb2Rt", "type": "deal,contract", "per_page": "50", "page": "2"}
 	for k, v := range want {
 		if got := call.query.Get(k); got != v {
 			t.Errorf("%s = %q, want %q", k, got, v)
@@ -162,12 +162,12 @@ func TestSearchForwardsAnEmptyTypeAndRelaysThe422(t *testing.T) {
 // on every row; they collapse into the heading instead, as elsewhere.
 func TestSearchCollapsesUniformColumns(t *testing.T) {
 	body := `{"data":[
-	  {"type":"deal","id":"K3mQz","team":8,"title":"Dana Reed","subtitle":"Acme Spring Launch",
+	  {"type":"deal","id":"K3mQz","team":"Hb2Rt","title":"Dana Reed","subtitle":"Acme Spring Launch",
 	   "status":{"slug":"outreach_sent","label":"Outreach Sent"}},
-	  {"type":"deal","id":"P9wXa","team":8,"title":"Sam Rivera","subtitle":"Acme Spring Launch",
+	  {"type":"deal","id":"P9wXa","team":"Hb2Rt","title":"Sam Rivera","subtitle":"Acme Spring Launch",
 	   "status":{"slug":"signed","label":"Signed"}}
 	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2,
-	  "counts":{"deal":2},"teams":[7,8]}}`
+	  "counts":{"deal":2},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	stdout, stderr, code := h.run("search", "acme", "--env", "local", "--type", "deal")
@@ -185,7 +185,7 @@ func TestSearchCollapsesUniformColumns(t *testing.T) {
 	wantErr := "" +
 		"local · \"acme\" · Acme Agency, Northwind\n" +
 		"2 hits · 2 deals · all in Northwind\n" +
-		"Show one: basa deals show K3mQz --env local --team 8\n"
+		"Show one: basa deals show K3mQz --env local --team Hb2Rt\n"
 	if stderr != wantErr {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, wantErr)
 	}
@@ -194,9 +194,9 @@ func TestSearchCollapsesUniformColumns(t *testing.T) {
 // With one team there is nothing for --team to choose, so the hint leaves it
 // out, as resolveTeam does for the other commands.
 func TestSearchHintOmitsTeamForASingleTeam(t *testing.T) {
-	body := `{"data":[{"type":"contract","id":"Xq7Lp","team":7,"title":"NDA","subtitle":null,"status":null}],
+	body := `{"data":[{"type":"contract","id":"Xq7Lp","team":"Xz4mP","title":"NDA","subtitle":null,"status":null}],
 	  "meta":{"current_page":1,"last_page":1,"per_page":25,"total":1,
-	  "counts":{"project":0,"deal":0,"contract":1},"teams":[7]}}`
+	  "counts":{"project":0,"deal":0,"contract":1},"teams":["Xz4mP"]}}`
 	h, _ := searchHarness(t, []string{"Acme Agency"}, http.StatusOK, body)
 
 	_, stderr, code := h.run("search", "nda", "--env", "local")
@@ -214,7 +214,7 @@ func TestSearchHintOmitsTeamForASingleTeam(t *testing.T) {
 
 func TestSearchWithNoMatches(t *testing.T) {
 	body := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0,
-	  "counts":{"project":0,"deal":0,"contract":0},"teams":[7,8]}}`
+	  "counts":{"project":0,"deal":0,"contract":0},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	stdout, stderr, code := h.run("search", "zzz", "--env", "local")
@@ -252,7 +252,7 @@ func TestSearchSaysWhenNoTeamWasSearched(t *testing.T) {
 
 func TestSearchPastTheLastPage(t *testing.T) {
 	body := `{"data":[],"meta":{"current_page":9,"last_page":4,"per_page":25,"total":87,
-	  "counts":{"project":3,"deal":72,"contract":12},"teams":[7,8]}}`
+	  "counts":{"project":3,"deal":72,"contract":12},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	_, stderr, _ := h.run("search", "acme", "--env", "local", "--page", "9")
@@ -346,7 +346,7 @@ func TestSearchTeamMustBeOneOfYours(t *testing.T) {
 	if code != 1 {
 		t.Errorf("exit %d, want 1", code)
 	}
-	if want := "No team of yours matches \"globex\".\nYour teams: Acme Agency (7), Northwind (8)\n"; stderr != want {
+	if want := "No team of yours matches \"globex\".\nYour teams: Acme Agency (Xz4mP), Northwind (Hb2Rt)\n"; stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 	if call.searchHits != 0 {
@@ -361,12 +361,12 @@ func TestSearchTeamMustBeOneOfYours(t *testing.T) {
 // would claim rows that were not fetched.
 func TestSearchOnAPageWithoutSubtitlesOrAllItsHits(t *testing.T) {
 	body := `{"data":[
-	  {"type":"contract","id":"ZTRMU","team":8,"title":"BASA Influencer Campaign - Creator Agreement - AMMENDMENT",
+	  {"type":"contract","id":"ZTRMU","team":"Hb2Rt","title":"BASA Influencer Campaign - Creator Agreement - AMMENDMENT",
 	   "subtitle":null,"status":{"slug":"ready_for_signature","label":"Ready for Signature"}},
-	  {"type":"contract","id":"eba6l","team":8,"title":"BASA Influencer Campaign - Creator Agreement",
+	  {"type":"contract","id":"eba6l","team":"Hb2Rt","title":"BASA Influencer Campaign - Creator Agreement",
 	   "subtitle":null,"status":{"slug":"signed","label":"Signed"}}
 	],"meta":{"current_page":1,"last_page":29,"per_page":2,"total":57,
-	  "counts":{"contract":57},"teams":[7,8]}}`
+	  "counts":{"contract":57},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	stdout, stderr, code := h.run("search", "basa", "--env", "local", "--type", "contract")

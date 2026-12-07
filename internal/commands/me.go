@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -84,7 +83,7 @@ func runMe(ctx context.Context, deps *Deps) error {
 			{Key: "Environment", Value: env},
 			{Key: "Name", Value: me.Name},
 			{Key: "Email", Value: me.Email},
-			{Key: "User ID", Value: strconv.FormatInt(me.ID, 10)},
+			{Key: "User ID", Value: me.ID},
 		}
 		fields = append(fields, teamFields(me.Teams)...)
 		fields = append(fields,
@@ -118,7 +117,7 @@ func teamFields(teams []client.Team) []output.Field {
 	if !perTeam {
 		names := make([]string, 0, len(teams))
 		for _, t := range teams {
-			names = append(names, fmt.Sprintf("%s (%d)", t.Name, t.ID))
+			names = append(names, fmt.Sprintf("%s (%s)", t.Name, t.ID))
 		}
 		return []output.Field{{Key: "Teams", Value: strings.Join(names, ", ")}}
 	}
@@ -142,7 +141,7 @@ func teamFields(teams []client.Team) []output.Field {
 		if i == 0 {
 			key = "Teams"
 		}
-		fields = append(fields, output.Field{Key: key, Value: fmt.Sprintf("%s (%d) · %s", t.Name, t.ID, can)})
+		fields = append(fields, output.Field{Key: key, Value: fmt.Sprintf("%s (%s) · %s", t.Name, t.ID, can)})
 	}
 	return fields
 }

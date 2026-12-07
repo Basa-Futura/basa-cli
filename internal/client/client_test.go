@@ -1,13 +1,17 @@
 package client
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
 
 // The end-to-end behaviour lives in internal/cli, against a fake server. This
-// file exists for the one branch that cannot be tested that way without
+// file holds what is clearer tested directly: the error envelope, id decoding,
+// and the one branch that cannot be tested end to end without
 // sleeping or racing the clock: Retry-After's HTTP-date form, whose result
 // depends on the current time. Injecting now makes it deterministic.
 func TestRetryAfter(t *testing.T) {
@@ -50,3 +54,133 @@ func TestRetryAfter(t *testing.T) {
 		})
 	}
 }
+
+func TestParseAPIError(t *testing.T) {
+	body := []byte(`{"message":"The given data was invalid.","reason":"validation_failed",
+	  "errors":{"stage":["Unknown stage."]},"request_id":"01JQ3Z8M"}`)
+
+	got := parseAPIError(body, http.Header{})
+
+	if got.Message != "The given data was invalid." || got.Reason != "validation_failed" || got.RequestID != "01JQ3Z8M" {
+		t.Errorf("parsed %+v", got)
+	}
+	if len(got.Errors["stage"]) != 1 {
+		t.Errorf("errors = %v, want the stage message", got.Errors)
+	}
+}
+
+// Every response carries X-Request-Id, so a body that is not the envelope —
+// a proxy's HTML page — still yields something to quote to support.
+func TestParseAPIErrorFallsBackToTheHeaderForTheRequestID(t *testing.T) {
+	header := http.Header{}
+	header.Set("X-Request-Id", "01JQHEADER")
+
+	got := parseAPIError([]byte(`<html>Bad gateway</html>`), header)
+
+	if got.RequestID != "01JQHEADER" || got.Reason != "" || got.Message != "" {
+		t.Errorf("parsed %+v, want only the header's request id", got)
+	}
+}
+
+// Reason codes from before 2026-12-03 map onto the current spelling, so a
+// server mid-rollout is branched on the same way.
+func TestNormaliseReason(t *testing.T) {
+	for in, want := range map[string]string{
+		"denied.team-disabled":   "team_disabled",
+		"denied.token-scope":     "token_scope",
+		"denied.team-membership": "team_membership",
+		"team_disabled":          "team_disabled",
+		"":                       "",
+	} {
+		if got := normaliseReason(in); got != want {
+			t.Errorf("normaliseReason(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestStatusErrorCarriesReasonAndRequestID(t *testing.T) {
+	c := New("local", "http://example.test", "t", false)
+	body := []byte(`{"message":"Disabled.","reason":"team_disabled","hint":"Use another team.","request_id":"r9"}`)
+
+	err := c.statusError(http.StatusForbidden, http.Header{}, body)
+
+	if fail.ReasonOf(err) != fail.ReasonTeamDisabled || fail.RequestIDOf(err) != "r9" {
+		t.Errorf("reason %q, request id %q", fail.ReasonOf(err), fail.RequestIDOf(err))
+	}
+	if fail.CodeOf(err) != fail.CodeForbidden || fail.HintOf(err) != "Use another team." {
+		t.Errorf("code %d, hint %q", fail.CodeOf(err), fail.HintOf(err))
+	}
+}
+
+// Team and user ids are opaque strings everywhere they appear.
+func TestStringIDsDecode(t *testing.T) {
+	var me Me
+	if err := json.Unmarshal([]byte(`{"id":"bR8kT","name":"Dana","email":"d@example.test",
+	  "current_team_id":"Xz4mP","teams":[{"id":"Xz4mP","name":"Acme","personal":false,"disabled":true,"selectable":false}],
+	  "token":{"name":null,"abilities":["read"],"expires_at":null}}`), &me); err != nil {
+		t.Fatalf("me: %v", err)
+	}
+	if me.ID != "bR8kT" || me.Teams[0].ID != "Xz4mP" || !me.Teams[0].Disabled {
+		t.Errorf("me = %+v", me)
+	}
+
+	var hit SearchHit
+	if err := json.Unmarshal([]byte(`{"type":"contact","id":"9f3c","team":"Xz4mP","title":"Ana","subtitle":null,"status":null}`), &hit); err != nil {
+		t.Fatalf("hit: %v", err)
+	}
+	if hit.Team != "Xz4mP" || hit.Type != "contact" {
+		t.Errorf("hit = %+v", hit)
+	}
+
+	var meta SearchMeta
+	if err := json.Unmarshal([]byte(`{"current_page":1,"last_page":1,"per_page":25,"total":0,"counts":{},"teams":["Xz4mP","Hb2Rt"]}`), &meta); err != nil {
+		t.Fatalf("meta: %v", err)
+	}
+	if len(meta.Teams) != 2 || meta.Teams[1] != "Hb2Rt" {
+		t.Errorf("meta.teams = %v", meta.Teams)
+	}
+
+	var n Notification
+	if err := json.Unmarshal([]byte(`{"id":"0192f3aa","type":"something_new","message":null,"read":false,
+	  "read_at":null,"created_at":null,"subject":{"type":"deal","id":"K3mQz","team":"Xz4mP"}}`), &n); err != nil {
+		t.Fatalf("notification: %v", err)
+	}
+	if n.Subject == nil || n.Subject.Team != "Xz4mP" || n.Subject.ID != "K3mQz" {
+		t.Errorf("subject = %+v", n.Subject)
+	}
+
+	var ct Contract
+	if err := json.Unmarshal([]byte(`{"id":"Qp7Wn","sender_team":{"id":"Xz4mP","name":"Acme"}}`), &ct); err != nil {
+		t.Fatalf("contract: %v", err)
+	}
+	if ct.SenderTeam == nil || ct.SenderTeam.ID != "Xz4mP" {
+		t.Errorf("sender_team = %+v", ct.SenderTeam)
+	}
+}
+
+// The team id goes into the path escaped, like every other id: it is opaque,
+// and nothing promises it stays URL-safe.
+func TestTeamIDIsEscapedInThePath(t *testing.T) {
+	c := New("local", "http://example.test", "t", false)
+
+	if got, want := c.dealPath("a/b", "K3mQz"), "/api/v1/teams/a%2Fb/deals/K3mQz"; got != want {
+		t.Errorf("dealPath = %q, want %q", got, want)
+	}
+	if got, want := c.searchPath(SearchFilters{Term: "acme", Team: ptr("Xz4mP")}), "/api/v1/search?q=acme&team=Xz4mP"; got != want {
+		t.Errorf("searchPath = %q, want %q", got, want)
+	}
+}
+
+// A cleared field goes as JSON null, never "": the server reads null as
+// "remove this team's value".
+func TestContactUpdateSendsNullToClear(t *testing.T) {
+	raw, err := json.Marshal(ContactUpdate{"email": nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"email":null}` {
+		t.Errorf("body = %s, want {\"email\":null}", raw)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

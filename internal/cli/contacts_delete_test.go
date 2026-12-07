@@ -86,7 +86,7 @@ func TestContactsDeleteWithYesRemovesTheContact(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if want := "DELETE /api/v1/teams/7/contacts/" + anaID; s.requests[len(s.requests)-1] != want {
+	if want := "DELETE /api/v1/teams/Xz4mP/contacts/" + anaID; s.requests[len(s.requests)-1] != want {
 		t.Errorf("last request = %q, want %q", s.requests[len(s.requests)-1], want)
 	}
 	if want := "Removed Ana Souza from Acme Agency's contacts.\n"; stderr != want {
@@ -251,9 +251,10 @@ func TestContactsDeleteRefusedForTheTokenByTheServer(t *testing.T) {
 
 // Without `can` (or with a role changed between /me and the DELETE), the
 // server's own 403 is what refuses the role. Its reason is the documented
-// code, so basa words it as it words the `can` refusal.
+// code, so basa words it as it words the `can` refusal. The reshaped API
+// spells it team_permission; servers before it, denied.team-permission.
 func TestContactsDeleteRefusedForTheRoleByTheServer(t *testing.T) {
-	for _, reason := range []string{"denied.team-permission", "denied.explicit-override"} {
+	for _, reason := range []string{"team_permission", "explicit_override", "denied.team-permission", "denied.explicit-override"} {
 		t.Run(reason, func(t *testing.T) {
 			h, s := deleteHarness(t)
 			s.teamFields = ""
@@ -275,20 +276,24 @@ func TestContactsDeleteRefusedForTheRoleByTheServer(t *testing.T) {
 }
 
 func TestContactsDeleteOnATeamTheServerSaysIsDisabled(t *testing.T) {
-	h, s := deleteHarness(t)
-	s.teamFields = ""
-	s.deleteStatus = http.StatusForbidden
-	s.deleteBody = `{"message":"This team is disabled.","reason":"denied.team-disabled"}`
+	for _, reason := range []string{"team_disabled", "denied.team-disabled"} {
+		t.Run(reason, func(t *testing.T) {
+			h, s := deleteHarness(t)
+			s.teamFields = ""
+			s.deleteStatus = http.StatusForbidden
+			s.deleteBody = `{"message":"This team is disabled.","reason":"` + reason + `"}`
 
-	_, stderr, code := h.run("contacts", "delete", anaID, "--yes", "--env", "local")
+			_, stderr, code := h.run("contacts", "delete", anaID, "--yes", "--env", "local")
 
-	if code != 4 {
-		t.Errorf("exit %d, want 4", code)
-	}
-	want := "Acme Agency is disabled, so nothing on it can be changed.\n" +
-		"Ask a Basa administrator if that is unexpected.\n"
-	if stderr != want {
-		t.Errorf("stderr = %q, want %q", stderr, want)
+			if code != 4 {
+				t.Errorf("exit %d, want 4", code)
+			}
+			want := "Acme Agency is disabled, so nothing on it can be changed.\n" +
+				"Ask a Basa administrator if that is unexpected.\n"
+			if stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
+		})
 	}
 }
 

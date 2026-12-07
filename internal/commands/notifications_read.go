@@ -138,7 +138,7 @@ func runNotificationsReadAll(ctx context.Context, deps *Deps, until string) erro
 		if len(page.Notifications) == 0 || page.Notifications[0].CreatedAt == nil {
 			deps.Out.Notice("Nothing unread.")
 			if deps.Out.JSON {
-				return deps.Out.Data(map[string]int{"updated": 0}, nil)
+				return deps.Out.Data(map[string]map[string]int{"data": {"updated": 0}}, nil)
 			}
 			return nil
 		}
@@ -150,18 +150,22 @@ func runNotificationsReadAll(ctx context.Context, deps *Deps, until string) erro
 		return readStateError(err, env, envWasNamed(deps), "")
 	}
 
-	var answer struct {
-		Updated int `json:"updated"`
+	// {"data": {"updated": n}}, wrapped like every other success (API
+	// changelog 2026-12-14, NotificationsMarkedRead).
+	var envelope struct {
+		Data struct {
+			Updated int `json:"updated"`
+		} `json:"data"`
 	}
-	if err := json.Unmarshal(raw, &answer); err != nil {
+	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return fail.Wrap(fail.CodeUsage, "The server sent a response this version of basa could not read.", err)
 	}
 
 	noun := "notifications"
-	if answer.Updated == 1 {
+	if envelope.Data.Updated == 1 {
 		noun = "notification"
 	}
-	deps.Out.Notice("Marked %d %s read.", answer.Updated, noun)
+	deps.Out.Notice("Marked %d %s read.", envelope.Data.Updated, noun)
 
 	if deps.Out.JSON {
 		return deps.Out.Data(raw, nil)

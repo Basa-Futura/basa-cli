@@ -25,7 +25,7 @@ var SearchTypes = []string{"project", "deal", "contract"}
 type SearchHit struct {
 	Type     string  `json:"type"`
 	ID       string  `json:"id"`
-	Team     int64   `json:"team"`
+	Team     string  `json:"team"`
 	Title    string  `json:"title"`
 	Subtitle *string `json:"subtitle"`
 	// Status is the same object the type's own endpoint publishes, a deal's
@@ -48,7 +48,7 @@ type SearchMeta struct {
 	// Teams are the team ids actually searched. It can be shorter than what
 	// was asked for — a team id the caller cannot read is dropped by the
 	// server rather than refused — and empty means nothing was searchable.
-	Teams []int64 `json:"teams"`
+	Teams []string `json:"teams"`
 }
 
 type SearchPage struct {
@@ -67,7 +67,7 @@ type SearchFilters struct {
 	Types []string
 
 	// Team narrows the search to one team. Nil is every team the caller reads.
-	Team *int64
+	Team *string
 
 	// Pointers: see DealFilters.Limit.
 	Limit *int
@@ -81,7 +81,7 @@ func (f SearchFilters) query() url.Values {
 		q.Set("type", strings.Join(f.Types, ","))
 	}
 	if f.Team != nil {
-		q.Set("team", strconv.FormatInt(*f.Team, 10))
+		q.Set("team", *f.Team)
 	}
 	if f.Limit != nil {
 		q.Set("per_page", strconv.Itoa(*f.Limit))

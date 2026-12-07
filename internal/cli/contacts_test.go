@@ -78,7 +78,7 @@ func TestContactsListRendersATable(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if call.path != "/api/v1/teams/7/contacts" {
+	if call.path != "/api/v1/teams/Xz4mP/contacts" {
 		t.Errorf("path = %q, want the team's contacts", call.path)
 	}
 	// The preferred platform leads, whatever order the team stored them in.
@@ -211,7 +211,7 @@ func TestContactsShowRendersEverything(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if call.path != "/api/v1/teams/7/contacts/"+anaID {
+	if call.path != "/api/v1/teams/Xz4mP/contacts/"+anaID {
 		t.Errorf("path = %q", call.path)
 	}
 	// One line per platform under one label, and the notes the same way, so
@@ -271,7 +271,7 @@ func TestContactsShowNotFound(t *testing.T) {
 // The listing's team came from /me, so a 404 can only be a server without the
 // route — production, on the day contacts merged (2026-11-04, checked live).
 func TestContactsListAgainstAServerWithoutContacts(t *testing.T) {
-	h, _ := contactsHarness(t, http.StatusNotFound, `{"message":"The route api/v1/teams/7/contacts could not be found."}`)
+	h, _ := contactsHarness(t, http.StatusNotFound, `{"message":"The route api/v1/teams/Xz4mP/contacts could not be found."}`)
 
 	_, stderr, code := h.run("contacts", "list", "--env", "local")
 

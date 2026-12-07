@@ -17,7 +17,7 @@ const contactDealsBody = `{"data":[
    "status":{"slug":"awaiting_signature","label":"Awaiting signature"},
    "project":{"id":"9f2c1111-2222-3333-4444-555566667777","name":"Spring Campaign"},
    "brand":{"name":"Acme"},"role":{"name":"Lead Creator"},
-   "counterparty":{"name":"Ana Souza","contact_id":"` + contactID + `"},"assigned_to":"Dana Reed",
+   "counterparty":{"name":"Ana Souza","contact_id":"` + contactID + `"},"assigned_to":{"name":"Dana Reed"},
    "sent_at":"2026-08-01T12:00:00+00:00","updated_at":"2026-08-18T09:30:00+00:00"},
   {"id":"P9wXa","stage":{"slug":"outreach","label":"Outreach"},
    "status":{"slug":"outreach_sent","label":"Outreach Sent"},

@@ -283,7 +283,7 @@ func showHint(hit client.SearchHit, deps *Deps, severalTeams bool) string {
 		hint += " --env " + deps.EnvFlag
 	}
 	if severalTeams {
-		hint += fmt.Sprintf(" --team %d", hit.Team)
+		hint += " --team " + hit.Team
 	}
 	return hint
 }
@@ -291,16 +291,16 @@ func showHint(hit client.SearchHit, deps *Deps, severalTeams bool) string {
 // teamNamer names a team id from /me. The API answers in ids; an id /me does
 // not list — your membership changed between the two requests — still renders,
 // as the bare id rather than as nothing.
-func teamNamer(teams []client.Team) func(int64) string {
-	names := make(map[int64]string, len(teams))
+func teamNamer(teams []client.Team) func(string) string {
+	names := make(map[string]string, len(teams))
 	for _, t := range teams {
 		names[t.ID] = t.Name
 	}
-	return func(id int64) string {
+	return func(id string) string {
 		if name, ok := names[id]; ok {
 			return name
 		}
-		return fmt.Sprintf("team %d", id)
+		return "team " + id
 	}
 }
 
@@ -383,13 +383,13 @@ func uniformSearchType(hits []client.SearchHit) bool {
 	return true
 }
 
-func uniformSearchTeam(hits []client.SearchHit) (int64, bool) {
+func uniformSearchTeam(hits []client.SearchHit) (string, bool) {
 	if len(hits) == 0 {
-		return 0, false
+		return "", false
 	}
 	for _, h := range hits[1:] {
 		if h.Team != hits[0].Team {
-			return 0, false
+			return "", false
 		}
 	}
 	return hits[0].Team, true

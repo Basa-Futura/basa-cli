@@ -14,43 +14,59 @@ import (
 
 // statusError maps HTTP status onto the CLI's exit-code contract. Each branch
 // tells the operator what to do, not what went wrong internally.
+//
+// Every error the API answers carries one envelope (see APIError), so the
+// server's reason and request id are attached to whatever error results:
+// commands branch on the reason, and the request id is printed for support.
 func (c *Client) statusError(status int, header http.Header, body []byte) error {
 	if status >= 200 && status < 300 {
 		return nil
 	}
+
+	apiErr := parseAPIError(body, header)
+	e := c.mapStatus(status, header, body, apiErr)
+	e.Reason = apiErr.Reason
+	if e.RequestID == "" {
+		e.RequestID = apiErr.RequestID
+	}
+	return e
+}
+
+func (c *Client) mapStatus(status int, header http.Header, body []byte, apiErr APIError) *fail.Error {
+	msg, hint := apiErr.Message, apiErr.Hint
 
 	switch status {
 	case http.StatusUnauthorized:
 		return fail.TokenRejected(c.env, c.envNamed)
 
 	case http.StatusForbidden:
-		// 403 is either "API access is off for this account" or "this token
-		// lacks the ability". The server's own message distinguishes them, so
-		// prefer it over anything invented here.
-		msg, hint := apiMessage(body)
+		// The server's message and hint are in the operator's language and are
+		// the same words the web app shows, so they win over anything invented
+		// here. The fallbacks are for a 403 from something in front of the API.
 		if msg == "" {
 			msg = "You do not have access to that."
 		}
 		if hint == "" {
-			hint = "Ask a Basa administrator to enable API access for you."
+			hint = forbiddenHint(apiErr.Reason)
 		}
 		// The token lacks the endpoint's ability (web PR 691 gave this 403 a
 		// reason). Its fix is a new token, not an administrator, so a command
 		// that can say which login to redo tells it apart with errors.Is.
-		switch apiReason(body) {
-		case "missing_ability":
+		switch apiErr.Reason {
+		case fail.ReasonMissingAbility:
 			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrMissingAbility)
-		case "denied.token-scope":
+		case fail.ReasonTokenScope:
 			// A policy refused what the token was granted, not the caller's
 			// role: a filter that answers from another kind of record the
 			// token cannot read (web PR 705). Only the command knows which.
 			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTokenScope)
-		case "denied.team-permission", "denied.explicit-override":
-			// The documented role codes (Forbidden response, openapi): the
-			// caller's role or an override on the team. A command that knows
+		case fail.ReasonTeamPermission, fail.ReasonExplicitOverride:
+			// The documented role codes (Forbidden response, openapi), in
+			// either spelling once normalised: the caller's role or an
+			// override on the team. A command that knows
 			// the team and what was refused can say so in its own words.
 			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTeamRole)
-		case "denied.team-disabled":
+		case fail.ReasonTeamDisabled:
 			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTeamDisabled)
 		}
 		return fail.Forbidden(msg, hint)
@@ -71,13 +87,12 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 		return fail.RateLimited(retryAfter(header, time.Now()))
 
 	case http.StatusUnprocessableEntity:
-		// Laravel's top-level message names the first problem and counts the
-		// rest ("(and 1 more error)"). With more than one, every message is
-		// shown, one a line, so each names the flag to fix.
+		// The top-level message names the first problem and counts the rest
+		// ("(and 1 more error)"). With more than one, every message is shown,
+		// one a line, so each names the flag to fix.
 		if msgs := fieldErrors(body); len(msgs) > 1 {
 			return fail.Usage(strings.Join(msgs, "\n"))
 		}
-		msg, _ := apiMessage(body)
 		if msg == "" {
 			msg = "The request was rejected as invalid."
 		}
@@ -87,7 +102,6 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 		// A write's If-Match was stale: the record changed since it was read,
 		// and nothing was written. A command words this for what it was doing;
 		// the server's own copy is the fallback.
-		msg, hint := apiMessage(body)
 		if msg == "" {
 			msg = "The record changed since it was read, so nothing was saved."
 		}
@@ -101,12 +115,21 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 			"This is a bug in basa — report it with the command you ran.",
 		)
 
+	case http.StatusBadRequest, http.StatusUnsupportedMediaType:
+		// json_object_required, json_required: basa built the request, so these
+		// are basa's bug, not the operator's typo. The server's sentence says
+		// what was wrong with it.
+		if msg == "" {
+			msg = fmt.Sprintf("The server could not accept the request basa sent (%d).", status)
+		}
+		return fail.UsageHint(msg, "This is a bug in basa — report it with the command you ran.")
+
 	case http.StatusServiceUnavailable:
 		// Unlike the other 5xx, a 503 is often something the operator can act
 		// on, by waiting: search answers one when its query times out, and says
 		// so. When the server explains itself, that beats "report it". A bare
 		// 503 — a proxy, maintenance mode — still gets the generic answer.
-		if msg, _ := apiMessage(body); msg != "" {
+		if msg != "" {
 			return fail.UsageHint(msg, "Wait a moment and try again.")
 		}
 
@@ -117,10 +140,66 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 	}
 
 	if status >= 500 {
-		return fail.ServerError(c.env, status)
+		return fail.ServerErrorWithID(c.env, status, apiErr.RequestID)
 	}
 
+	if msg != "" {
+		return fail.UsageHint(msg, hint)
+	}
 	return fail.Usagef("Unexpected response from the server (%d).", status)
+}
+
+// forbiddenHint is what to do about a 403 whose body gave no hint of its own.
+// Only the reasons with a fix the operator can carry out are named; the rest
+// fall back to asking an administrator, which is always true of a refusal.
+func forbiddenHint(reason string) string {
+	switch reason {
+	case fail.ReasonMissingAbility, fail.ReasonTokenScope:
+		return "This login cannot do that. Log in again and tick it on the consent page, or use a token that has it."
+	case fail.ReasonTeamDisabled:
+		return "Use another of your teams with --team, or ask a Basa administrator."
+	case fail.ReasonTeamMembership:
+		return "It belongs to a team you are not in. Pick the right one with --team."
+	case fail.ReasonAPIAccessDisabled, "":
+		return "Ask a Basa administrator to enable API access for you."
+	default:
+		return "Ask a Basa administrator if you need access."
+	}
+}
+
+// APIError is the body of every error the API answers (the spec's ApiError):
+// message and hint for people, reason for code, errors on a 422, and the
+// request id for support.
+type APIError struct {
+	Message   string              `json:"message"`
+	Reason    string              `json:"reason"`
+	Hint      string              `json:"hint,omitempty"`
+	Errors    map[string][]string `json:"errors,omitempty"`
+	RequestID string              `json:"request_id"`
+}
+
+// parseAPIError reads the error envelope. A body that is not one — a proxy's
+// HTML page — yields an empty envelope rather than an error: the status still
+// decides what the operator is told. The request id falls back to the
+// X-Request-Id header, which every response carries, so a 502 from the
+// platform after the API answered still has something to quote.
+func parseAPIError(body []byte, header http.Header) APIError {
+	var e APIError
+	_ = json.Unmarshal(body, &e)
+	e.Reason = normaliseReason(e.Reason)
+	if e.RequestID == "" {
+		e.RequestID = strings.TrimSpace(header.Get("X-Request-Id"))
+	}
+	return e
+}
+
+// normaliseReason maps the pre-2026-12-03 spelling (`denied.token-scope`)
+// onto the current one (`token_scope`), so a server still being rolled out
+// is branched on the same way. Harmless against a current server, whose codes
+// already have this form.
+func normaliseReason(reason string) string {
+	reason = strings.TrimPrefix(reason, "denied.")
+	return strings.ReplaceAll(reason, "-", "_")
 }
 
 // retryAfter reads RFC 9110's Retry-After, which is either a count of seconds
@@ -189,27 +268,4 @@ func fieldErrors(body []byte) []string {
 	}
 
 	return out
-}
-
-// apiReason is a refusal's machine-readable `reason`, "" when it has none.
-func apiReason(body []byte) string {
-	var payload struct {
-		Reason string `json:"reason"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return ""
-	}
-	return payload.Reason
-}
-
-// apiMessage pulls Laravel's conventional `message` field, plus our `hint`.
-func apiMessage(body []byte) (msg, hint string) {
-	var payload struct {
-		Message string `json:"message"`
-		Hint    string `json:"hint"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", ""
-	}
-	return payload.Message, payload.Hint
 }

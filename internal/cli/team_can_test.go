@@ -99,8 +99,8 @@ func TestContactsEditWithATokenThatWasNotGivenEdit(t *testing.T) {
 // --- contacts add ----------------------------------------------------------
 
 func meWithCan(abilities, teamFields string) string {
-	return `{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-	  "teams":[{"id":7,"name":"Acme Agency","personal":false` + teamFields + `}],
+	return `{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
+	  "teams":[{"id":"Xz4mP","name":"Acme Agency","personal":false` + teamFields + `}],
 	  "token":{"name":"basa-cli","abilities":` + abilities + `,"expires_at":null}}}`
 }
 
@@ -163,11 +163,11 @@ func TestContactsAddWhenTheTeamAllowsIt(t *testing.T) {
 func TestMeShowsWhatEachTeamAllows(t *testing.T) {
 	h := newHarness(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+		_, _ = w.Write([]byte(`{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
 		  "teams":[
-		    {"id":7,"name":"Acme Agency","personal":false,"disabled":false,"can":["contact.read","deal.read","contact.update"]},
-		    {"id":8,"name":"Northwind","personal":false,"disabled":false,"can":[]},
-		    {"id":9,"name":"Old Co","personal":false,"disabled":true,"can":[]}],
+		    {"id":"Xz4mP","name":"Acme Agency","personal":false,"disabled":false,"can":["contact.read","deal.read","contact.update"]},
+		    {"id":"Hb2Rt","name":"Northwind","personal":false,"disabled":false,"can":[]},
+		    {"id":"Qd7Lw","name":"Old Co","personal":false,"disabled":true,"can":[]}],
 		  "token":{"name":"basa-cli","abilities":["contact.read","deal.read","contact.update"],"expires_at":null}}}`))
 	})
 	t.Setenv(config.EnvVarToken, "42|token")
@@ -178,9 +178,9 @@ func TestMeShowsWhatEachTeamAllows(t *testing.T) {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 	want := "" +
-		"Teams        Acme Agency (7) · contact.read, deal.read, contact.update\n" +
-		"             Northwind (8) · nothing\n" +
-		"             Old Co (9) · nothing: the team is disabled\n" +
+		"Teams        Acme Agency (Xz4mP) · contact.read, deal.read, contact.update\n" +
+		"             Northwind (Hb2Rt) · nothing\n" +
+		"             Old Co (Qd7Lw) · nothing: the team is disabled\n" +
 		"Token        basa-cli\n" +
 		"Token can    contact.read, deal.read, contact.update\n"
 	if !strings.Contains(stdout, want) {
@@ -198,7 +198,7 @@ func TestMeWithoutCanListsTheTeamsAsBefore(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if !strings.Contains(stdout, "Teams        Acme Agency (7)\n") {
+	if !strings.Contains(stdout, "Teams        Acme Agency (Xz4mP)\n") {
 		t.Errorf("stdout:\n%s\nwant the teams on one line, with no abilities", stdout)
 	}
 }
@@ -254,11 +254,11 @@ func TestAReplyOverTheCapSaysItIsTooLarge(t *testing.T) {
 func TestMeToleratesACanItCannotRead(t *testing.T) {
 	h := newHarness(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+		_, _ = w.Write([]byte(`{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
 		  "teams":[
-		    {"id":7,"name":"Acme Agency","personal":false,"can":null},
-		    {"id":8,"name":"Northwind","personal":false,"can":"contact.read"},
-		    {"id":9,"name":"Old Co","personal":false,"can":["contact.read",5,{}]}],
+		    {"id":"Xz4mP","name":"Acme Agency","personal":false,"can":null},
+		    {"id":"Hb2Rt","name":"Northwind","personal":false,"can":"contact.read"},
+		    {"id":"Qd7Lw","name":"Old Co","personal":false,"can":["contact.read",5,{}]}],
 		  "token":{"name":"basa-cli","abilities":["contact.read"],"expires_at":null}}}`))
 	})
 	t.Setenv(config.EnvVarToken, "42|token")
@@ -269,9 +269,9 @@ func TestMeToleratesACanItCannotRead(t *testing.T) {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 	want := "" +
-		"Teams        Acme Agency (7) · not reported\n" +
-		"             Northwind (8) · not reported\n" +
-		"             Old Co (9) · contact.read\n"
+		"Teams        Acme Agency (Xz4mP) · not reported\n" +
+		"             Northwind (Hb2Rt) · not reported\n" +
+		"             Old Co (Qd7Lw) · contact.read\n"
 	if !strings.Contains(stdout, want) {
 		t.Errorf("stdout:\n%s\nwant it to contain:\n%s", stdout, want)
 	}
@@ -281,10 +281,10 @@ func TestMeToleratesACanItCannotRead(t *testing.T) {
 func TestMeSaysNotReportedForATeamWithoutCan(t *testing.T) {
 	h := newHarness(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+		_, _ = w.Write([]byte(`{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
 		  "teams":[
-		    {"id":7,"name":"Acme Agency","personal":false,"can":["contact.read"]},
-		    {"id":8,"name":"Northwind","personal":false}],
+		    {"id":"Xz4mP","name":"Acme Agency","personal":false,"can":["contact.read"]},
+		    {"id":"Hb2Rt","name":"Northwind","personal":false}],
 		  "token":{"name":"basa-cli","abilities":["contact.read"],"expires_at":null}}}`))
 	})
 	t.Setenv(config.EnvVarToken, "42|token")
@@ -294,7 +294,7 @@ func TestMeSaysNotReportedForATeamWithoutCan(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if want := "             Northwind (8) · not reported\n"; !strings.Contains(stdout, want) {
+	if want := "             Northwind (Hb2Rt) · not reported\n"; !strings.Contains(stdout, want) {
 		t.Errorf("stdout:\n%s\nwant the line:\n%s", stdout, want)
 	}
 }

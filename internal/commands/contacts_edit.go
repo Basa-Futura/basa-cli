@@ -224,19 +224,19 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 // The server answers 200 when the edit is already in place, so a 412 can only
 // be someone else's change landing between basa's read and its write.
 //
-// A 403 for the token (missing_ability from the route, denied.token-scope
+// A 403 for the token (missing_ability from the route, token_scope
 // from the policy) gets the same words as the check before the write: one
 // can still arrive when the server sends no `can` and the token's abilities
 // say yes, as with a token from before the write abilities were split.
 func editError(err error, env string, named bool, id string) error {
 	if errors.Is(err, fail.ErrMissingAbility) || errors.Is(err, fail.ErrTokenScope) {
-		return tokenCannot(env, named, "edit contacts", "Edit", "Contacts")
+		return keepRequestID(err, tokenCannot(env, named, "edit contacts", "Edit", "Contacts"))
 	}
 	if !errors.Is(err, fail.ErrStaleVersion) {
 		return err
 	}
-	return fail.UsageHint(
+	return keepRequestID(err, fail.UsageHint(
 		"Someone changed this contact while basa was saving your edit, so nothing was saved.",
 		fmt.Sprintf("See what changed with basa contacts show %s, then run your edit again.", id),
-	)
+	))
 }

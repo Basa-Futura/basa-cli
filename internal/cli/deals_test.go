@@ -11,13 +11,17 @@ import (
 )
 
 // meWith builds a /me body advertising the given teams.
+// testTeamIDs are the opaque team ids meWith hands out, in order: the first
+// team is "Xz4mP", the second "Hb2Rt", and so on.
+var testTeamIDs = []string{"Xz4mP", "Hb2Rt", "Lm5Qw", "Pq3Vn", "Tc9Ke", "Wd6Js"}
+
 func meWith(teams ...string) string {
 	entries := make([]string, 0, len(teams))
 	for i, name := range teams {
-		entries = append(entries, fmt.Sprintf(`{"id":%d,"name":%q,"personal":false}`, i+7, name))
+		entries = append(entries, fmt.Sprintf(`{"id":%q,"name":%q,"personal":false,"disabled":false,"selectable":true}`, testTeamIDs[i], name))
 	}
 
-	return `{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+	return `{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
 	  "teams":[` + strings.Join(entries, ",") + `],
 	  "token":{"name":"basa-cli","abilities":["read"],"expires_at":null}}}`
 }
@@ -27,7 +31,7 @@ const dealsBody = `{"data":[
    "status":{"slug":"awaiting_signature","label":"Awaiting signature"},
    "project":{"id":"9f2c1111-2222-3333-4444-555566667777","name":"Spring Campaign"},
    "brand":{"name":"Acme"},"role":{"name":"Lead Creator"},
-   "counterparty":{"name":"Jordan Lee"},"assigned_to":"Dana Reed",
+   "counterparty":{"name":"Jordan Lee"},"assigned_to":{"name":"Dana Reed"},
    "sent_at":"2026-08-01T12:00:00+00:00","updated_at":"2026-08-18T09:30:00+00:00"}
 ],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":1}}`
 
@@ -352,14 +356,14 @@ func TestTeamCanBeChosenById(t *testing.T) {
 	h := newHarness(t, apiFor(meWith("Acme Agency", "Beta Co"), dealsBody, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
-	// meWith numbers teams from 7, so "Beta Co" is 8.
-	_, stderr, code := h.run("deals", "list", "--env", "local", "--team", "8")
+	// meWith hands out testTeamIDs in order, so "Beta Co" is "Hb2Rt".
+	_, stderr, code := h.run("deals", "list", "--env", "local", "--team", "Hb2Rt")
 
 	if code != 0 {
 		t.Fatalf("exit %d, want 0. stderr:\n%s", code, stderr)
 	}
 	if !strings.Contains(stderr, "Beta Co") {
-		t.Errorf("id 8 should resolve to Beta Co, got:\n%s", stderr)
+		t.Errorf("id Hb2Rt should resolve to Beta Co, got:\n%s", stderr)
 	}
 }
 

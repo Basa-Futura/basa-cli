@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"strconv"
 )
@@ -46,7 +45,7 @@ func (f TagFilters) query() url.Values {
 }
 
 // Tags lists a team's tags, by type and then name.
-func (c *Client) Tags(ctx context.Context, teamID int64, filters TagFilters) (*TagPage, error) {
+func (c *Client) Tags(ctx context.Context, teamID string, filters TagFilters) (*TagPage, error) {
 	var envelope struct {
 		Data []Tag    `json:"data"`
 		Meta PageMeta `json:"meta"`
@@ -57,7 +56,7 @@ func (c *Client) Tags(ctx context.Context, teamID int64, filters TagFilters) (*T
 	return &TagPage{Tags: envelope.Data, Meta: envelope.Meta}, nil
 }
 
-func (c *Client) TagsRaw(ctx context.Context, teamID int64, filters TagFilters) (json.RawMessage, error) {
+func (c *Client) TagsRaw(ctx context.Context, teamID string, filters TagFilters) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.tagsPath(teamID, filters), &raw); err != nil {
 		return nil, err
@@ -65,8 +64,8 @@ func (c *Client) TagsRaw(ctx context.Context, teamID int64, filters TagFilters) 
 	return raw, nil
 }
 
-func (c *Client) tagsPath(teamID int64, filters TagFilters) string {
-	path := fmt.Sprintf("/api/v1/teams/%d/tags", teamID)
+func (c *Client) tagsPath(teamID string, filters TagFilters) string {
+	path := "/api/v1/teams/" + url.PathEscape(teamID) + "/tags"
 	if q := filters.query(); len(q) > 0 {
 		path += "?" + q.Encode()
 	}

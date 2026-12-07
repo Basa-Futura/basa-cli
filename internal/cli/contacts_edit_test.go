@@ -45,8 +45,8 @@ func (s *editServer) handler(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/api/v1/me"):
-		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-		  "teams":[{"id":7,"name":"Acme Agency","personal":false` + s.teamFields + `}],
+		_, _ = w.Write([]byte(`{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
+		  "teams":[{"id":"Xz4mP","name":"Acme Agency","personal":false` + s.teamFields + `}],
 		  "token":{"name":"Basa CLI (paired)","abilities":` + s.abilities + `,"expires_at":null}}}`))
 
 	case strings.Contains(r.URL.Path, "/contacts/") && r.Method == http.MethodGet:
@@ -99,7 +99,7 @@ func TestContactsEditSendsOnlyTheFieldsGivenWithTheVersionRead(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if s.path != "/api/v1/teams/7/contacts/"+anaID {
+	if s.path != "/api/v1/teams/Xz4mP/contacts/"+anaID {
 		t.Errorf("path = %q, want the team's contact", s.path)
 	}
 	if want := `"` + anaID + `.3.ab12"`; s.ifMatch != want {

@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -108,7 +107,7 @@ func (f ContactFilters) query() url.Values {
 	return q
 }
 
-func (c *Client) Contacts(ctx context.Context, teamID int64, filters ContactFilters) (*ContactPage, error) {
+func (c *Client) Contacts(ctx context.Context, teamID string, filters ContactFilters) (*ContactPage, error) {
 	var envelope struct {
 		Data []Contact `json:"data"`
 		Meta PageMeta  `json:"meta"`
@@ -119,7 +118,7 @@ func (c *Client) Contacts(ctx context.Context, teamID int64, filters ContactFilt
 	return &ContactPage{Contacts: envelope.Data, Meta: envelope.Meta}, nil
 }
 
-func (c *Client) ContactsRaw(ctx context.Context, teamID int64, filters ContactFilters) (json.RawMessage, error) {
+func (c *Client) ContactsRaw(ctx context.Context, teamID string, filters ContactFilters) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.contactsPath(teamID, filters), &raw); err != nil {
 		return nil, err
@@ -127,7 +126,7 @@ func (c *Client) ContactsRaw(ctx context.Context, teamID int64, filters ContactF
 	return raw, nil
 }
 
-func (c *Client) Contact(ctx context.Context, teamID int64, id string) (*Contact, error) {
+func (c *Client) Contact(ctx context.Context, teamID string, id string) (*Contact, error) {
 	var envelope struct {
 		Data Contact `json:"data"`
 	}
@@ -137,7 +136,7 @@ func (c *Client) Contact(ctx context.Context, teamID int64, id string) (*Contact
 	return &envelope.Data, nil
 }
 
-func (c *Client) ContactRaw(ctx context.Context, teamID int64, id string) (json.RawMessage, error) {
+func (c *Client) ContactRaw(ctx context.Context, teamID string, id string) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.contactPath(teamID, id), &raw); err != nil {
 		return nil, err
@@ -149,7 +148,7 @@ func (c *Client) ContactRaw(ctx context.Context, teamID int64, id string) (json.
 // edit must name in If-Match. It is "" when the server sent none, which means
 // a server from before the API's first write (web PR 687), where the PATCH
 // route does not exist.
-func (c *Client) ContactVersion(ctx context.Context, teamID int64, id string) (string, error) {
+func (c *Client) ContactVersion(ctx context.Context, teamID string, id string) (string, error) {
 	r, err := c.do(ctx, http.MethodGet, c.contactPath(teamID, id), nil, nil)
 	if err != nil {
 		return "", err
@@ -170,7 +169,7 @@ type ContactUpdate map[string]*string
 // The server answers 200 with the contact as it now stands, including when
 // the edit was already in place. A 412 (fail.ErrStaleVersion) means someone
 // else changed the contact after the read, and nothing was written.
-func (c *Client) UpdateContact(ctx context.Context, teamID int64, id, version string, fields ContactUpdate) (*Contact, error) {
+func (c *Client) UpdateContact(ctx context.Context, teamID string, id, version string, fields ContactUpdate) (*Contact, error) {
 	body, err := c.updateContact(ctx, teamID, id, version, fields)
 	if err != nil {
 		return nil, err
@@ -185,7 +184,7 @@ func (c *Client) UpdateContact(ctx context.Context, teamID int64, id, version st
 }
 
 // UpdateContactRaw is UpdateContact for --json: the server's reply, undecoded.
-func (c *Client) UpdateContactRaw(ctx context.Context, teamID int64, id, version string, fields ContactUpdate) (json.RawMessage, error) {
+func (c *Client) UpdateContactRaw(ctx context.Context, teamID string, id, version string, fields ContactUpdate) (json.RawMessage, error) {
 	body, err := c.updateContact(ctx, teamID, id, version, fields)
 	if err != nil {
 		return nil, err
@@ -197,7 +196,7 @@ func (c *Client) UpdateContactRaw(ctx context.Context, teamID int64, id, version
 	return raw, nil
 }
 
-func (c *Client) updateContact(ctx context.Context, teamID int64, id, version string, fields ContactUpdate) ([]byte, error) {
+func (c *Client) updateContact(ctx context.Context, teamID string, id, version string, fields ContactUpdate) ([]byte, error) {
 	payload, err := json.Marshal(fields)
 	if err != nil {
 		return nil, fail.Usagef("Could not build the request: %v", err)
@@ -221,7 +220,7 @@ type ContactAdd map[string]string
 // 201, when this call added them. The team and the creator are the key, so
 // adding someone already on the list is a 200 with the contact as it is:
 // nothing sent was applied, not even the name or handle.
-func (c *Client) AddContact(ctx context.Context, teamID int64, fields ContactAdd) (ct *Contact, created bool, err error) {
+func (c *Client) AddContact(ctx context.Context, teamID string, fields ContactAdd) (ct *Contact, created bool, err error) {
 	r, err := c.addContact(ctx, teamID, fields)
 	if err != nil {
 		return nil, false, err
@@ -236,7 +235,7 @@ func (c *Client) AddContact(ctx context.Context, teamID int64, fields ContactAdd
 }
 
 // AddContactRaw is AddContact for --json: the server's reply, undecoded.
-func (c *Client) AddContactRaw(ctx context.Context, teamID int64, fields ContactAdd) (raw json.RawMessage, created bool, err error) {
+func (c *Client) AddContactRaw(ctx context.Context, teamID string, fields ContactAdd) (raw json.RawMessage, created bool, err error) {
 	r, err := c.addContact(ctx, teamID, fields)
 	if err != nil {
 		return nil, false, err
@@ -249,25 +248,25 @@ func (c *Client) AddContactRaw(ctx context.Context, teamID int64, fields Contact
 
 // addContact sends no If-Match: an add names a target state, so there is no
 // version to name, and the server ignores one.
-func (c *Client) addContact(ctx context.Context, teamID int64, fields ContactAdd) (*reply, error) {
+func (c *Client) addContact(ctx context.Context, teamID string, fields ContactAdd) (*reply, error) {
 	payload, err := json.Marshal(fields)
 	if err != nil {
 		return nil, fail.Usagef("Could not build the request: %v", err)
 	}
-	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/teams/%d/contacts", teamID), payload, nil)
+	return c.do(ctx, http.MethodPost, "/api/v1/teams/"+url.PathEscape(teamID)+"/contacts", payload, nil)
 }
 
 // DeleteContact takes a creator off the team's contact list (web #2311, plan
 // C3). The server answers 204 with no body. The id ends there: from then on it
 // is a 404, a repeat included, and adding the creator again gives a new one.
 // No If-Match: the removal names no version.
-func (c *Client) DeleteContact(ctx context.Context, teamID int64, id string) error {
+func (c *Client) DeleteContact(ctx context.Context, teamID string, id string) error {
 	_, err := c.do(ctx, http.MethodDelete, c.contactPath(teamID, id), nil, nil)
 	return err
 }
 
-func (c *Client) contactsPath(teamID int64, filters ContactFilters) string {
-	path := fmt.Sprintf("/api/v1/teams/%d/contacts", teamID)
+func (c *Client) contactsPath(teamID string, filters ContactFilters) string {
+	path := "/api/v1/teams/" + url.PathEscape(teamID) + "/contacts"
 	if q := filters.query(); len(q) > 0 {
 		path += "?" + q.Encode()
 	}
@@ -279,6 +278,6 @@ func (c *Client) contactsPath(teamID int64, filters ContactFilters) string {
 // the path team first, so another team's contact, a made-up id and garbage are
 // all the same 404, and a 403 only ever means a contact on THIS team that you
 // are refused.
-func (c *Client) contactPath(teamID int64, id string) string {
-	return fmt.Sprintf("/api/v1/teams/%d/contacts/%s", teamID, url.PathEscape(id))
+func (c *Client) contactPath(teamID string, id string) string {
+	return "/api/v1/teams/" + url.PathEscape(teamID) + "/contacts/" + url.PathEscape(id)
 }

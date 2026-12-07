@@ -3,7 +3,8 @@ package cli_test
 // Marking notifications read (basa-web fe0800148, API changelog 2026-12-11):
 // PATCH /notifications/{id} {"read": true|false} answers the notification;
 // PATCH /notifications {"read": true, "created_until": …} marks every unread
-// one up to that time and answers {"updated": n}. Both need notification.read
+// one up to that time and answers {"data": {"updated": n}} (wrapped since the
+// 2026-12-14 reshape). Both need notification.read
 // and notification.update, which is a token ability only: notifications are
 // on no team, so /me never lists it in a team's `can`.
 
@@ -240,7 +241,7 @@ const newestUnreadFeed = `{"data":[{"id":"` + assignedID + `","type":"deal_assig
 // basa looks up the newest unread notification and marks up to it, so one
 // that arrives while the command runs stays unread, as the API asks.
 func TestNotificationsReadAllMarksUpToTheNewestUnread(t *testing.T) {
-	s := &readStateServer{feed: newestUnreadFeed, patchStatus: http.StatusOK, patchBody: `{"updated":3}`}
+	s := &readStateServer{feed: newestUnreadFeed, patchStatus: http.StatusOK, patchBody: `{"data":{"updated":3}}`}
 	h := readStateHarness(t, s)
 
 	stdout, stderr, code := h.run("notifications", "read", "--all", "--env", "local")
@@ -267,7 +268,7 @@ func TestNotificationsReadAllMarksUpToTheNewestUnread(t *testing.T) {
 }
 
 func TestNotificationsReadAllSaysOneInTheSingular(t *testing.T) {
-	s := &readStateServer{feed: newestUnreadFeed, patchStatus: http.StatusOK, patchBody: `{"updated":1}`}
+	s := &readStateServer{feed: newestUnreadFeed, patchStatus: http.StatusOK, patchBody: `{"data":{"updated":1}}`}
 	h := readStateHarness(t, s)
 
 	_, stderr, _ := h.run("notifications", "read", "--all", "--env", "local")
@@ -296,7 +297,7 @@ func TestNotificationsReadAllWithNothingUnread(t *testing.T) {
 
 // A script that listed the feed earlier names the newest it saw.
 func TestNotificationsReadAllUntilATime(t *testing.T) {
-	s := &readStateServer{patchStatus: http.StatusOK, patchBody: `{"updated":2}`}
+	s := &readStateServer{patchStatus: http.StatusOK, patchBody: `{"data":{"updated":2}}`}
 	h := readStateHarness(t, s)
 
 	_, stderr, code := h.run("notifications", "read", "--all", "--until", "2026-12-10T09:30:00Z", "--env", "local")
@@ -313,7 +314,7 @@ func TestNotificationsReadAllUntilATime(t *testing.T) {
 }
 
 func TestNotificationsReadAllJSONIsTheServersReply(t *testing.T) {
-	s := &readStateServer{feed: newestUnreadFeed, patchStatus: http.StatusOK, patchBody: `{"updated":3}`}
+	s := &readStateServer{feed: newestUnreadFeed, patchStatus: http.StatusOK, patchBody: `{"data":{"updated":3}}`}
 	h := readStateHarness(t, s)
 
 	stdout, stderr, code := h.run("notifications", "read", "--all", "--json", "--env", "local")
@@ -321,7 +322,7 @@ func TestNotificationsReadAllJSONIsTheServersReply(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if want := "{\n  \"updated\": 3\n}\n"; stdout != want {
+	if want := "{\n  \"data\": {\n    \"updated\": 3\n  }\n}\n"; stdout != want {
 		t.Errorf("stdout = %q, want %q", stdout, want)
 	}
 }

@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"strconv"
 
@@ -45,9 +44,13 @@ type Deal struct {
 		// team's contacts, or the caller cannot see the team's contacts.
 		ContactID *string `json:"contact_id"`
 	} `json:"counterparty"`
-	AssignedTo *string `json:"assigned_to"`
-	SentAt     *string `json:"sent_at"`
-	UpdatedAt  *string `json:"updated_at"`
+	// An object rather than a bare name so the person can gain an id later
+	// without another breaking change. Null when nobody is assigned.
+	AssignedTo *struct {
+		Name string `json:"name"`
+	} `json:"assigned_to"`
+	SentAt    *string `json:"sent_at"`
+	UpdatedAt *string `json:"updated_at"`
 }
 
 // DealPage is one page of deals plus the paginator metadata, so the CLI can
@@ -102,7 +105,7 @@ func (f DealFilters) query() url.Values {
 	return q
 }
 
-func (c *Client) Deals(ctx context.Context, teamID int64, filters DealFilters) (*DealPage, error) {
+func (c *Client) Deals(ctx context.Context, teamID string, filters DealFilters) (*DealPage, error) {
 	var envelope struct {
 		Data []Deal   `json:"data"`
 		Meta PageMeta `json:"meta"`
@@ -115,7 +118,7 @@ func (c *Client) Deals(ctx context.Context, teamID int64, filters DealFilters) (
 
 // DealsRaw returns the listing undecoded, so --json emits the API's own shape
 // including its paginator links rather than a re-serialized approximation.
-func (c *Client) DealsRaw(ctx context.Context, teamID int64, filters DealFilters) (json.RawMessage, error) {
+func (c *Client) DealsRaw(ctx context.Context, teamID string, filters DealFilters) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.dealsPath(teamID, filters), &raw); err != nil {
 		return nil, err
@@ -132,7 +135,7 @@ const maxPageSize = 100
 
 // eachDealsPage fetches every page of a listing in order and hands each raw
 // body to visit. The first page's paginator metadata decides how many follow.
-func (c *Client) eachDealsPage(ctx context.Context, teamID int64, filters DealFilters, visit func(body []byte) error) error {
+func (c *Client) eachDealsPage(ctx context.Context, teamID string, filters DealFilters, visit func(body []byte) error) error {
 	pageSize := maxPageSize
 	filters.Limit = &pageSize
 	for page := 1; ; page++ {
@@ -160,7 +163,7 @@ func (c *Client) eachDealsPage(ctx context.Context, teamID int64, filters DealFi
 // DealsAll returns every deal the filters match, across all pages. The
 // paginator metadata is rewritten to describe the combined result, because
 // that is what the caller is now holding.
-func (c *Client) DealsAll(ctx context.Context, teamID int64, filters DealFilters) (*DealPage, error) {
+func (c *Client) DealsAll(ctx context.Context, teamID string, filters DealFilters) (*DealPage, error) {
 	all := &DealPage{Deals: []Deal{}}
 	err := c.eachDealsPage(ctx, teamID, filters, func(body []byte) error {
 		var envelope struct {
@@ -182,7 +185,7 @@ func (c *Client) DealsAll(ctx context.Context, teamID int64, filters DealFilters
 // DealsAllRaw is DealsAll for --json: every page's items spliced into one
 // envelope, each item byte-for-byte as the server sent it, so a field this
 // version knows nothing about still reaches the caller.
-func (c *Client) DealsAllRaw(ctx context.Context, teamID int64, filters DealFilters) (json.RawMessage, error) {
+func (c *Client) DealsAllRaw(ctx context.Context, teamID string, filters DealFilters) (json.RawMessage, error) {
 	items := []json.RawMessage{}
 	err := c.eachDealsPage(ctx, teamID, filters, func(body []byte) error {
 		var envelope struct {
@@ -207,7 +210,7 @@ func (c *Client) DealsAllRaw(ctx context.Context, teamID int64, filters DealFilt
 	return out, nil
 }
 
-func (c *Client) Deal(ctx context.Context, teamID int64, id string) (*Deal, error) {
+func (c *Client) Deal(ctx context.Context, teamID string, id string) (*Deal, error) {
 	var envelope struct {
 		Data Deal `json:"data"`
 	}
@@ -217,7 +220,7 @@ func (c *Client) Deal(ctx context.Context, teamID int64, id string) (*Deal, erro
 	return &envelope.Data, nil
 }
 
-func (c *Client) DealRaw(ctx context.Context, teamID int64, id string) (json.RawMessage, error) {
+func (c *Client) DealRaw(ctx context.Context, teamID string, id string) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.dealPath(teamID, id), &raw); err != nil {
 		return nil, err
@@ -225,16 +228,16 @@ func (c *Client) DealRaw(ctx context.Context, teamID int64, id string) (json.Raw
 	return raw, nil
 }
 
-func (c *Client) dealsPath(teamID int64, filters DealFilters) string {
-	path := fmt.Sprintf("/api/v1/teams/%d/deals", teamID)
+func (c *Client) dealsPath(teamID string, filters DealFilters) string {
+	path := "/api/v1/teams/" + url.PathEscape(teamID) + "/deals"
 	if q := filters.query(); len(q) > 0 {
 		path += "?" + q.Encode()
 	}
 	return path
 }
 
-func (c *Client) dealPath(teamID int64, id string) string {
+func (c *Client) dealPath(teamID string, id string) string {
 	// The id is a Sqid from our own API, but escape it anyway rather than
 	// trusting the shape of a value that arrived on the command line.
-	return fmt.Sprintf("/api/v1/teams/%d/deals/%s", teamID, url.PathEscape(id))
+	return "/api/v1/teams/" + url.PathEscape(teamID) + "/deals/" + url.PathEscape(id)
 }

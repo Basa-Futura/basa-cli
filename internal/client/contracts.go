@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"strconv"
 )
@@ -22,7 +21,7 @@ type Contract struct {
 		ID string `json:"id"`
 	} `json:"deal"`
 	SenderTeam *struct {
-		ID   int64  `json:"id"`
+		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"sender_team"`
 	Recipient  *string `json:"recipient"`
@@ -57,7 +56,7 @@ func (f ContractFilters) query() url.Values {
 	return q
 }
 
-func (c *Client) Contracts(ctx context.Context, teamID int64, filters ContractFilters) (*ContractPage, error) {
+func (c *Client) Contracts(ctx context.Context, teamID string, filters ContractFilters) (*ContractPage, error) {
 	var envelope struct {
 		Data []Contract `json:"data"`
 		Meta PageMeta   `json:"meta"`
@@ -68,7 +67,7 @@ func (c *Client) Contracts(ctx context.Context, teamID int64, filters ContractFi
 	return &ContractPage{Contracts: envelope.Data, Meta: envelope.Meta}, nil
 }
 
-func (c *Client) ContractsRaw(ctx context.Context, teamID int64, filters ContractFilters) (json.RawMessage, error) {
+func (c *Client) ContractsRaw(ctx context.Context, teamID string, filters ContractFilters) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.contractsPath(teamID, filters), &raw); err != nil {
 		return nil, err
@@ -76,7 +75,7 @@ func (c *Client) ContractsRaw(ctx context.Context, teamID int64, filters Contrac
 	return raw, nil
 }
 
-func (c *Client) Contract(ctx context.Context, teamID int64, id string) (*Contract, error) {
+func (c *Client) Contract(ctx context.Context, teamID string, id string) (*Contract, error) {
 	var envelope struct {
 		Data Contract `json:"data"`
 	}
@@ -86,7 +85,7 @@ func (c *Client) Contract(ctx context.Context, teamID int64, id string) (*Contra
 	return &envelope.Data, nil
 }
 
-func (c *Client) ContractRaw(ctx context.Context, teamID int64, id string) (json.RawMessage, error) {
+func (c *Client) ContractRaw(ctx context.Context, teamID string, id string) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.contractPath(teamID, id), &raw); err != nil {
 		return nil, err
@@ -94,14 +93,14 @@ func (c *Client) ContractRaw(ctx context.Context, teamID int64, id string) (json
 	return raw, nil
 }
 
-func (c *Client) contractsPath(teamID int64, filters ContractFilters) string {
-	path := fmt.Sprintf("/api/v1/teams/%d/contracts", teamID)
+func (c *Client) contractsPath(teamID string, filters ContractFilters) string {
+	path := "/api/v1/teams/" + url.PathEscape(teamID) + "/contracts"
 	if q := filters.query(); len(q) > 0 {
 		path += "?" + q.Encode()
 	}
 	return path
 }
 
-func (c *Client) contractPath(teamID int64, id string) string {
-	return fmt.Sprintf("/api/v1/teams/%d/contracts/%s", teamID, url.PathEscape(id))
+func (c *Client) contractPath(teamID string, id string) string {
+	return "/api/v1/teams/" + url.PathEscape(teamID) + "/contracts/" + url.PathEscape(id)
 }

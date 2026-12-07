@@ -10,13 +10,9 @@ import (
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
 
-// Notification is one entry in the caller's own feed.
-//
-// Note what is NOT here, because its absence is a server decision rather than
-// an oversight in this struct: there is no deal, contract or project id. The
-// API deliberately publishes only the pre-rendered `message` out of the row's
-// free-form `data` column, so there is nothing to link a notification back to
-// what it is about. Adding fields here cannot conjure them.
+// Notification is one entry in the caller's own feed. Out of the row's
+// free-form `data` column the API publishes the pre-rendered `message` and,
+// when the caller can open it, a `subject` reference.
 type Notification struct {
 	// A UUID, like a project's and for the same reason: `notifications.id` is a
 	// uuid column, already opaque, so it is not behind a Sqid. Both the long
@@ -36,6 +32,15 @@ type Notification struct {
 	Read      bool    `json:"read"`
 	ReadAt    *string `json:"read_at"`
 	CreatedAt *string `json:"created_at"`
+
+	// Subject is the record the notification is about, when the caller can
+	// open it; absent otherwise. Team is the opaque team id to request it
+	// under, the same string /me lists.
+	Subject *struct {
+		Type string `json:"type"`
+		ID   string `json:"id"`
+		Team string `json:"team"`
+	} `json:"subject,omitempty"`
 }
 
 type NotificationPage struct {
@@ -161,7 +166,7 @@ func (c *Client) setNotificationRead(ctx context.Context, id string, read bool) 
 
 // MarkAllNotificationsRead marks every unread notification created at or
 // before until read, in one request, and returns the server's reply,
-// {"updated": n}. until is a created_at the server sent, passed back as it
+// {"data": {"updated": n}}. until is a created_at the server sent, passed back as it
 // came: one that arrives later stays unread. Only read: true is accepted;
 // unread is one at a time.
 func (c *Client) MarkAllNotificationsRead(ctx context.Context, until string) (json.RawMessage, error) {
