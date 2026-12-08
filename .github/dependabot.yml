@@ -3,9 +3,12 @@
 # major-version ignore rules below also hold back a security fix that needs a major, so the
 # daily dependency sweep flags any Dependabot alert left open without a PR.
 #
-# Weekly on Monday. Minor and patch bumps are grouped into one PR per ecosystem; majors are not
-# proposed (see the ignore rules). Standard-library CVEs (govulncheck) are fixed by moving the Go toolchain, which this
-# doesn't cover.
+# Version updates come weekly, on Monday 07:00 UTC.
+# Minor and patch bumps are grouped into one PR per ecosystem. Majors are not proposed: they
+# need more testing, so they are planned work (see the ignore rules).
+#
+# Standard-library CVEs (govulncheck) are fixed by moving the Go toolchain, which this doesn't
+# cover.
 version: 2
 updates:
   - package-ecosystem: gomod
