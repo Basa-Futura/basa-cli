@@ -687,11 +687,11 @@ func (c *Client) ContactRaw(ctx context.Context, teamID int64, id string) (json.
 // a server from before the API's first write (web PR 687), where the PATCH
 // route does not exist.
 func (c *Client) ContactVersion(ctx context.Context, teamID int64, id string) (string, error) {
-	_, header, err := c.do(ctx, http.MethodGet, c.contactPath(teamID, id), nil, nil)
+	r, err := c.do(ctx, http.MethodGet, c.contactPath(teamID, id), nil, nil)
 	if err != nil {
 		return "", err
 	}
-	return header.Get("ETag"), nil
+	return r.header.Get("ETag"), nil
 }
 
 // ContactUpdate is the body of a contact edit, keyed by API field (name,
@@ -742,8 +742,56 @@ func (c *Client) updateContact(ctx context.Context, teamID int64, id, version st
 	header := http.Header{}
 	header.Set("If-Match", version)
 
-	body, _, err := c.do(ctx, http.MethodPatch, c.contactPath(teamID, id), payload, header)
-	return body, err
+	r, err := c.do(ctx, http.MethodPatch, c.contactPath(teamID, id), payload, header)
+	if err != nil {
+		return nil, err
+	}
+	return r.body, nil
+}
+
+// ContactAdd is the body of a network add, keyed by API field (name, email,
+// platform, handle). Only the keys present are sent: what is missing or wrong
+// is the server's 422 to name, as with every other input this CLI forwards.
+type ContactAdd map[string]string
+
+// AddContact adds a creator to the team's contact list. created is true for a
+// 201, when this call added them. The team and the creator are the key, so
+// adding someone already on the list is a 200 with the contact as it is:
+// nothing sent was applied, not even the name or handle.
+func (c *Client) AddContact(ctx context.Context, teamID int64, fields ContactAdd) (ct *Contact, created bool, err error) {
+	r, err := c.addContact(ctx, teamID, fields)
+	if err != nil {
+		return nil, false, err
+	}
+	var envelope struct {
+		Data Contact `json:"data"`
+	}
+	if err := decode(r.body, &envelope); err != nil {
+		return nil, false, err
+	}
+	return &envelope.Data, r.status == http.StatusCreated, nil
+}
+
+// AddContactRaw is AddContact for --json: the server's reply, undecoded.
+func (c *Client) AddContactRaw(ctx context.Context, teamID int64, fields ContactAdd) (raw json.RawMessage, created bool, err error) {
+	r, err := c.addContact(ctx, teamID, fields)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := decode(r.body, &raw); err != nil {
+		return nil, false, err
+	}
+	return raw, r.status == http.StatusCreated, nil
+}
+
+// addContact sends no If-Match: an add names a target state, so there is no
+// version to name, and the server ignores one.
+func (c *Client) addContact(ctx context.Context, teamID int64, fields ContactAdd) (*reply, error) {
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		return nil, fail.Usagef("Could not build the request: %v", err)
+	}
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/teams/%d/contacts", teamID), payload, nil)
 }
 
 func (c *Client) contactsPath(teamID int64, filters ContactFilters) string {
@@ -999,11 +1047,11 @@ func (c *Client) searchPath(filters SearchFilters) string {
 }
 
 func (c *Client) get(ctx context.Context, path string, into any) error {
-	body, _, err := c.do(ctx, http.MethodGet, path, nil, nil)
+	r, err := c.do(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return err
 	}
-	return decode(body, into)
+	return decode(r.body, into)
 }
 
 // decode unmarshals a successful reply into a command's type. A nil target
@@ -1020,11 +1068,19 @@ func decode(body []byte, into any) error {
 	return nil
 }
 
-// do sends one request and hands back a successful reply's body and headers;
-// any other status is already the CLI's error. A non-nil body is sent as JSON.
-// header carries what a particular call adds (If-Match), on top of the auth
-// and Accept every request sends.
-func (c *Client) do(ctx context.Context, method, path string, body []byte, header http.Header) ([]byte, http.Header, error) {
+// reply is a successful answer: its status (200 and 201 mean different things
+// to an add), body and headers.
+type reply struct {
+	status int
+	body   []byte
+	header http.Header
+}
+
+// do sends one request and hands back a successful reply; any other status is
+// already the CLI's error. A non-nil body is sent as JSON. header carries what
+// a particular call adds (If-Match), on top of the auth and Accept every
+// request sends.
+func (c *Client) do(ctx context.Context, method, path string, body []byte, header http.Header) (*reply, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
@@ -1032,7 +1088,7 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, heade
 
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
 	if err != nil {
-		return nil, nil, fail.Usagef("Could not build the request: %v", err)
+		return nil, fail.Usagef("Could not build the request: %v", err)
 	}
 
 	for key, values := range header {
@@ -1048,23 +1104,23 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, heade
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, nil, fail.Unreachable(c.env, c.baseURL)
+		return nil, fail.Unreachable(c.env, c.baseURL)
 	}
 	defer resp.Body.Close()
 
-	reply, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		// A reply that is complete JSON but shorter than declared is a dropped
 		// connection, not an answer. Decoding what did arrive would report the
 		// first part of a result as the whole of one.
-		return nil, nil, fail.Wrap(fail.CodeUsage, "The connection was cut off before the server finished its reply — try again.", err)
+		return nil, fail.Wrap(fail.CodeUsage, "The connection was cut off before the server finished its reply — try again.", err)
 	}
 
-	if err := c.statusError(resp.StatusCode, resp.Header, reply); err != nil {
-		return nil, nil, err
+	if err := c.statusError(resp.StatusCode, resp.Header, raw); err != nil {
+		return nil, err
 	}
 
-	return reply, resp.Header, nil
+	return &reply{status: resp.StatusCode, body: raw, header: resp.Header}, nil
 }
 
 // statusError maps HTTP status onto the CLI's exit-code contract. Each branch
@@ -1089,7 +1145,22 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 		if hint == "" {
 			hint = "Ask a Basa administrator to enable API access for you."
 		}
+		// The token lacks the endpoint's ability (web PR 691 gave this 403 a
+		// reason). Its fix is a new token, not an administrator, so a command
+		// that can say which login to redo tells it apart with errors.Is.
+		if apiReason(body) == "missing_ability" {
+			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrMissingAbility)
+		}
 		return fail.Forbidden(msg, hint)
+
+	case http.StatusMethodNotAllowed:
+		// The path exists but not for this method: a write sent to a server
+		// from before that write, where only the read is routed.
+		return fail.Because(fail.CodeUsage,
+			fmt.Sprintf("The %s environment does not accept this request (405).", c.env),
+			"It may need a newer Basa server.",
+			fail.ErrNotOffered,
+		)
 
 	case http.StatusNotFound:
 		return fail.NotFound("That does not exist, or you cannot see it.")
@@ -1216,6 +1287,17 @@ func fieldErrors(body []byte) []string {
 	}
 
 	return out
+}
+
+// apiReason is a refusal's machine-readable `reason`, "" when it has none.
+func apiReason(body []byte) string {
+	var payload struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return ""
+	}
+	return payload.Reason
 }
 
 // apiMessage pulls Laravel's conventional `message` field, plus our `hint`.
