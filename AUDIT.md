@@ -117,11 +117,12 @@ Jordan Lee). No customer, client, or creator data.
 
 The client never decides what a stage or a status *means*, never validates domain values (the server
 does, and its 422 message is surfaced verbatim), and performs no arithmetic on domain data. The only
-`switch` on anything status-like is HTTP status → exit code mapping in `client.go`.
+`switch` on anything status-like is HTTP status → exit code mapping in `internal/client/errors.go`.
 
 ```
 git grep -nE 'switch (stage|status)|case "outreach|case "draft' -- '*.go' | grep -v _test
-# no matches
+# one match, the HTTP status mapping:
+# internal/client/errors.go:22:	switch status {
 ```
 
 `shortDate` truncates an ISO-8601 string to its date. That is the whole of the "computation".
