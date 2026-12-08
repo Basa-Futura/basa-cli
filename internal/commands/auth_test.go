@@ -12,18 +12,19 @@ import (
 // never a terminal, so the interactive half is unreachable from the harness.
 
 func TestPairURL(t *testing.T) {
-	// Every URL asks for read and update: the server grants only read to a
-	// pairing that names no scope (web PR 687), and `contacts edit` needs
-	// update. A server that does not know update yet grants read alone.
+	// Every URL asks for read and contact.update: the server grants only read
+	// to a pairing that names no scope, and `contacts edit` needs
+	// contact.update (web PR 691 replaced the coarse `update`). A server that
+	// does not know contact.update grants read alone.
 	cases := map[string]string{
-		"https://staging.basa.example":  "https://staging.basa.example/auth/authorize?scope=read+update",
-		"https://staging.basa.example/": "https://staging.basa.example/auth/authorize?scope=read+update",
+		"https://staging.basa.example":  "https://staging.basa.example/auth/authorize?scope=read+contact.update",
+		"https://staging.basa.example/": "https://staging.basa.example/auth/authorize?scope=read+contact.update",
 		// Trailing slashes are already stripped by config.SetEnvironment; this
 		// only proves the join does not add a second one if that ever changes.
-		"https://staging.basa.example///": "https://staging.basa.example/auth/authorize?scope=read+update",
+		"https://staging.basa.example///": "https://staging.basa.example/auth/authorize?scope=read+contact.update",
 		// An environment served under a path prefix keeps it.
-		"http://127.0.0.1:8002":     "http://127.0.0.1:8002/auth/authorize?scope=read+update",
-		"https://example.test/basa": "https://example.test/basa/auth/authorize?scope=read+update",
+		"http://127.0.0.1:8002":     "http://127.0.0.1:8002/auth/authorize?scope=read+contact.update",
+		"https://example.test/basa": "https://example.test/basa/auth/authorize?scope=read+contact.update",
 	}
 
 	for base, want := range cases {
