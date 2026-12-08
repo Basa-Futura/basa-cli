@@ -1,0 +1,51 @@
+# Dependabot version updates. Security updates are switched on in the repository settings and
+# arrive as soon as an advisory is published, one PR each. GitHub doesn't document whether the
+# major-version ignore rules below also hold back a security fix that needs a major, so the
+# daily dependency sweep flags any Dependabot alert left open without a PR.
+#
+# Version updates come weekly, on Monday 07:00 UTC.
+# Minor and patch bumps are grouped into one PR per ecosystem. Majors are not proposed: they
+# need more testing, so they are planned work (see the ignore rules).
+#
+# Standard-library CVEs (govulncheck) are fixed by moving the Go toolchain, which this doesn't
+# cover.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    ignore:
+      # Majors need more testing than a weekly bot PR gets: they are planned work.
+      # The daily dependency sweep lists the majors that are available.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 3
+    ignore:
+      # Majors need more testing than a weekly bot PR gets: they are planned work.
+      # The daily dependency sweep lists the majors that are available.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
