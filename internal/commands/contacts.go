@@ -29,8 +29,8 @@ func NewContactsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "contacts",
 		Aliases: []string{"contact"},
-		Short:   "List, show and edit the team's contacts",
-		Long: `List, show and edit the team's contacts — the web's Talent Network.
+		Short:   "List, show, add and edit the team's contacts",
+		Long: `List, show, add and edit the team's contacts — the web's Talent Network.
 
 Every contact is shown the way your team sees them: if your team renamed
 someone or gave them another email, that is what you see, and what --search
@@ -42,16 +42,18 @@ history are deal data, and live under basa deals — one person's deals are
 basa deals list --contact <contact id>. To find who is on a campaign, filter
 by project: basa contacts list --project <project id>.
 
-basa contacts edit changes your team's name, email or notes for someone.`,
+basa contacts add adds someone by name and email, and basa contacts edit
+changes your team's name, email or notes for someone.`,
 		Example: `  basa contacts list --env staging
   basa contacts list --env staging --search ana
   basa contacts list --env staging --project 9f2c1111-2222-3333-4444-555566667777
   basa contacts list --env staging --sort-by updated_at --sort-order desc
   basa contacts show 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --env staging
+  basa contacts add --name "Lia Mendes" --email lia@example.com --env staging
   basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --notes "Prefers email." --env staging`,
 	}
 
-	cmd.AddCommand(newContactsListCmd(deps), newContactsShowCmd(deps), newContactsEditCmd(deps))
+	cmd.AddCommand(newContactsListCmd(deps), newContactsShowCmd(deps), newContactsAddCmd(deps), newContactsEditCmd(deps))
 
 	return cmd
 }

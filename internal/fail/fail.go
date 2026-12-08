@@ -232,6 +232,21 @@ func StaleVersion(msg, hint string) *Error {
 	return &Error{Code: CodeUsage, Msg: msg, Hint: hint, cause: ErrStaleVersion}
 }
 
+// ErrMissingAbility is the cause of a 403 whose reason is missing_ability: the
+// token was never granted what the endpoint needs, so the fix is a new login
+// or token, which the command that sent the request can name.
+var ErrMissingAbility = errors.New("missing ability")
+
+// ErrNotOffered is the cause of a 405: the server routes the path but not the
+// method, which for a write means a server from before that write.
+var ErrNotOffered = errors.New("not offered")
+
+// Because is an error with a sentinel cause, so the command that sent the
+// request can tell it apart with errors.Is and say what to do in its terms.
+func Because(code int, msg, hint string, cause error) *Error {
+	return &Error{Code: code, Msg: msg, Hint: hint, cause: cause}
+}
+
 func Wrap(code int, msg string, cause error) *Error {
 	return &Error{Code: code, Msg: msg, cause: cause}
 }

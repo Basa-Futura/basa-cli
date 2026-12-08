@@ -70,10 +70,10 @@ It prints a link to an approval page in Basa and opens it for you. Approve there
 the token and shows it **once**, with a copy button. Copy it, come back to the terminal, and paste it
 at the prompt.
 
-The token can read the same things you can already see in Basa, and edit your team's contacts where
-you could edit them there, and nothing else. The approval page lists both, so there is nothing to pick
-and nothing to get wrong. A login made before Basa offered editing can only read; run
-`basa auth login` again to approve editing. If you lose the token, run the
+The token can read the same things you can already see in Basa, and add and edit your team's
+contacts where you could do that there, and nothing else. The approval page lists all three, so there
+is nothing to pick and nothing to get wrong. A login made before v0.1.13 cannot add or edit; run
+`basa auth login` again to approve them. If you lose the token, run the
 command again — a fresh one costs nothing, and the old one dies on its own.
 
 It is not echoed when you paste it, and it is never accepted as a command argument — that would
@@ -111,6 +111,7 @@ Run `basa` on its own at any time to see the available commands.
 | `basa contracts show <id>` | Where one contract stands |
 | `basa contacts list` | Who is in our talent network |
 | `basa contacts show <id>` | One contact's details, socials and our notes |
+| `basa contacts add` | Add someone to our talent network |
 | `basa contacts edit <id>` | Change our name, email or notes for someone |
 | `basa search <term>` | Where is that project, deal or contract, by name |
 | `basa notifications list` | What is new for me |
@@ -337,6 +338,36 @@ data, and live under `basa deals`: `basa deals list --contact <id>` lists one pe
 
 In the table, followers are rounded (`48.2K`) and the platform marked preferred comes first.
 Engagement is a whole percent (`3.1%`), shown exactly as the web shows it.
+
+#### Adding a contact
+
+`basa contacts add` adds someone to your team's contacts by name and email, with one social account
+if you have it. If the email has no Basa account yet, one is set up for them; nothing is sent to them.
+
+```
+$ basa contacts add --name "Lia Mendes" --email lia@example.com --platform instagram --handle liamendes -e staging
+Added.
+Environment  staging
+Team         Acme Agency
+Contact      019f7000-1111-7222-8333-944455556666
+Name         Lia Mendes
+...
+```
+
+| Flag | Effect |
+|---|---|
+| `--name` | Their name (required) |
+| `--email` | Their email, which identifies them (required) |
+| `--platform` | The platform `--handle` is on: `instagram`, `tiktok`, `youtube`, `facebook`, `twitter_x`, `twitch`, `kick`, `linkedin`, `snapchat`, `pinterest`, `threads`, `blog` or `other` |
+| `--handle` | One social account handle, or a link to the profile (needs `--platform`) |
+
+**Adding is safe to repeat.** The team and the person are the key: if they are already one of your
+contacts, `basa` prints them as they are, says nothing was changed, and exits `0`. What you typed is
+not applied; use `basa contacts edit` for that.
+
+**It needs a login that approved adding contacts.** A login from before v0.1.13 cannot add, and `add`
+exits `3` asking you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Add contacts**
+ticked when it is created under API Tokens. Contacts cannot be removed from the CLI yet.
 
 #### Editing a contact
 

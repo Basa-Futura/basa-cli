@@ -231,7 +231,8 @@ func refuseArgsWithoutEchoing() cobra.PositionalArgs {
 // old name keeps working, because the API it is used against did not move.
 //
 // The scope names the abilities the CLI's shipped commands need, and no more:
-// read for everything, contact.update for `contacts edit`. Write abilities are
+// read for everything, contact.update for `contacts edit`, contact.create for
+// `contacts add`. Write abilities are
 // per resource (web PR 691 replaced the coarse `update`), and each is granted
 // only when a client asks for it by name; a pairing with no scope gets read.
 // The server intersects the request with what it honours, so a server that
@@ -244,7 +245,7 @@ func pairURL(baseURL string) string {
 	return strings.TrimRight(baseURL, "/") + "/auth/authorize?" + pairScope.Encode()
 }
 
-var pairScope = url.Values{"scope": {"read " + contactUpdateAbility}}
+var pairScope = url.Values{"scope": {"read " + contactUpdateAbility + " " + contactCreateAbility}}
 
 // stdinIsTerminal is the one interactivity test in this package. The prompt and
 // the browser open must agree about it: a piped login is automation, and
