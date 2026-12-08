@@ -1,0 +1,35 @@
+# Dependabot version updates. Security updates are switched on in the repository settings and
+# arrive as soon as an advisory is published, one PR each; this file doesn't change that.
+#
+# Weekly on Monday. Minor and patch bumps are grouped into one PR per ecosystem; majors come one
+# PR each. Standard-library CVEs (govulncheck) are fixed by moving the Go toolchain, which this
+# doesn't cover.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns: ["*"]
