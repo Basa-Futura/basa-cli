@@ -624,7 +624,7 @@ the two meet at HTTP and nowhere else — this module imports nothing from the a
 cmd/basa/          entry point
 internal/cli/      command tree; the one place an error becomes a message and an exit code
 internal/commands/ one file per resource — flags, prompts, and formatting only
-internal/client/   HTTP client for /api/v1; maps status codes onto the exit-code contract
+internal/client/   HTTP client for /api/v1, one file per resource; errors.go maps status codes onto the exit-code contract
 internal/config/   environments and credential storage
 internal/output/   table and JSON rendering; owns the stdout/stderr split
 internal/fail/     the error type and the exit codes
