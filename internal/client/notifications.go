@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strconv"
 
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
@@ -65,6 +64,9 @@ type NotificationFilters struct {
 
 	// Pointer: see DealFilters.Limit.
 	Limit *int
+
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f NotificationFilters) query() url.Values {
@@ -75,9 +77,7 @@ func (f NotificationFilters) query() url.Values {
 	if f.SortOrder != nil {
 		q.Set("sort_order", *f.SortOrder)
 	}
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 

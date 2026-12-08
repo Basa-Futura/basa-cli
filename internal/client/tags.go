@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"strconv"
 )
 
 // Tag is one of a team's tags (web cb7bf3fae). A contact's `tags` holds the
@@ -27,20 +26,16 @@ type TagPage struct {
 }
 
 // TagFilters are the query parameters the tags listing takes: paging only.
-// Pointers, for the reason ContactFilters gives.
 type TagFilters struct {
+	// Pointer: see DealFilters.Limit.
 	Limit *int
-	Page  *int
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f TagFilters) query() url.Values {
 	q := url.Values{}
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
-	if f.Page != nil {
-		q.Set("page", strconv.Itoa(*f.Page))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 

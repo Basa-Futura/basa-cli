@@ -228,7 +228,7 @@ func TestDealAssigneeIsAnObjectOrNull(t *testing.T) {
 	  {"id":"P9wXa","stage":{"slug":"outreach","label":"Outreach"},"status":null,"project":null,
 	   "brand":null,"role":null,"counterparty":{"name":"Sam Rivera","contact_id":null},
 	   "assigned_to":null,"sent_at":null,"updated_at":null}
-	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+	],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 	h := newHarness(t, apiFor(meWith("Acme Agency"), body, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
@@ -259,7 +259,7 @@ func TestUnknownEnumValuesDecode(t *testing.T) {
 	  {"id":"K3mQz","stage":{"slug":"aftercare","label":"Aftercare"},
 	   "status":{"slug":"brand_new_status","label":"Brand new"},"project":null,
 	   "brand":null,"role":null,"counterparty":null,"assigned_to":null,"sent_at":null,"updated_at":null}
-	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":1}}`
+	],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 	h := newHarness(t, apiFor(meWith("Acme Agency"), body, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 

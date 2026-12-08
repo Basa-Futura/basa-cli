@@ -14,7 +14,7 @@ const searchProjectID = "0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f"
 
 // The contract's worked example (docs/server/search-endpoint.md §3 in
 // basa-web), spread over the two teams meWith gives ids 7 and 8: a project and
-// a deal in Acme Agency, a contract in Northwind. One page of three out of 87.
+// a deal in Acme Agency, a contract in Northwind. One page of three, with more after it.
 const searchBody = `{"data":[
   {"type":"project","id":"` + searchProjectID + `","team":"Xz4mP",
    "title":"Acme Spring Launch","subtitle":"Acme Beverages","status":null},
@@ -22,7 +22,7 @@ const searchBody = `{"data":[
    "status":{"slug":"outreach_sent","label":"Outreach Sent"}},
   {"type":"contract","id":"Xq7Lp","team":"Hb2Rt","title":"Acme Partnership Agreement","subtitle":null,
    "status":{"slug":"ready_for_signature","label":"Ready for Signature"}}
-],"meta":{"current_page":1,"last_page":29,"per_page":3,"total":87,
+],"meta":{"next_cursor":"eyJvIjozfQ","has_more":true,
   "counts":{"project":3,"deal":72,"contract":12},"teams":["Xz4mP","Hb2Rt"]}}`
 
 type searchCall struct {
@@ -84,7 +84,7 @@ func TestSearchRendersHitsInTheServersOrder(t *testing.T) {
 	wantErr := "" +
 		"local · \"acme\" · Acme Agency, Northwind\n" +
 		"87 hits · 3 projects · 72 deals · 12 contracts\n" +
-		"Showing 1–3 of 87. Next: --page 2. Or narrow it with --type or --team.\n" +
+		"There are more. Next: --cursor eyJvIjozfQ. Or narrow it with --type or --team.\n" +
 		"Show one: basa projects show " + searchProjectID + " --env local --team Xz4mP\n"
 	if stderr != wantErr {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, wantErr)
@@ -112,7 +112,7 @@ func TestSearchSendsTheTermAndEveryKnownTypeButNoTeam(t *testing.T) {
 	if got := call.query.Get("type"); got != "project,deal,contract" {
 		t.Errorf("type = %q, want %q", got, "project,deal,contract")
 	}
-	for _, absent := range []string{"team", "per_page", "page"} {
+	for _, absent := range []string{"team", "limit", "cursor", "per_page", "page"} {
 		if call.query.Has(absent) {
 			t.Errorf("%s = %q was sent, want it absent by default", absent, call.query.Get(absent))
 		}
@@ -123,12 +123,12 @@ func TestSearchForwardsItsFlags(t *testing.T) {
 	h, call := searchHarness(t, twoTeams, http.StatusOK, searchBody)
 
 	_, stderr, code := h.run("search", "acme", "--env", "local",
-		"--team", "northwind", "--type", "deal,contract", "--limit", "50", "--page", "2")
+		"--team", "northwind", "--type", "deal,contract", "--limit", "50", "--cursor", "eyJvIjozfQ")
 
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	want := map[string]string{"q": "acme", "team": "Hb2Rt", "type": "deal,contract", "per_page": "50", "page": "2"}
+	want := map[string]string{"q": "acme", "team": "Hb2Rt", "type": "deal,contract", "limit": "50", "cursor": "eyJvIjozfQ"}
 	for k, v := range want {
 		if got := call.query.Get(k); got != v {
 			t.Errorf("%s = %q, want %q", k, got, v)
@@ -166,7 +166,7 @@ func TestSearchCollapsesUniformColumns(t *testing.T) {
 	   "status":{"slug":"outreach_sent","label":"Outreach Sent"}},
 	  {"type":"deal","id":"P9wXa","team":"Hb2Rt","title":"Sam Rivera","subtitle":"Acme Spring Launch",
 	   "status":{"slug":"signed","label":"Signed"}}
-	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2,
+	],"meta":{"next_cursor":null,"has_more":false,
 	  "counts":{"deal":2},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
@@ -195,7 +195,7 @@ func TestSearchCollapsesUniformColumns(t *testing.T) {
 // out, as resolveTeam does for the other commands.
 func TestSearchHintOmitsTeamForASingleTeam(t *testing.T) {
 	body := `{"data":[{"type":"contract","id":"Xq7Lp","team":"Xz4mP","title":"NDA","subtitle":null,"status":null}],
-	  "meta":{"current_page":1,"last_page":1,"per_page":25,"total":1,
+	  "meta":{"next_cursor":null,"has_more":false,
 	  "counts":{"project":0,"deal":0,"contract":1},"teams":["Xz4mP"]}}`
 	h, _ := searchHarness(t, []string{"Acme Agency"}, http.StatusOK, body)
 
@@ -213,7 +213,7 @@ func TestSearchHintOmitsTeamForASingleTeam(t *testing.T) {
 }
 
 func TestSearchWithNoMatches(t *testing.T) {
-	body := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0,
+	body := `{"data":[],"meta":{"next_cursor":null,"has_more":false,
 	  "counts":{"project":0,"deal":0,"contract":0},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
@@ -234,7 +234,7 @@ func TestSearchWithNoMatches(t *testing.T) {
 // empty meta.teams means nothing was searched at all. "Nothing matched" would
 // claim a search that never ran.
 func TestSearchSaysWhenNoTeamWasSearched(t *testing.T) {
-	body := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0,
+	body := `{"data":[],"meta":{"next_cursor":null,"has_more":false,
 	  "counts":{"contract":0},"teams":[]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
@@ -250,15 +250,39 @@ func TestSearchSaysWhenNoTeamWasSearched(t *testing.T) {
 	}
 }
 
-func TestSearchPastTheLastPage(t *testing.T) {
-	body := `{"data":[],"meta":{"current_page":9,"last_page":4,"per_page":25,"total":87,
-	  "counts":{"project":3,"deal":72,"contract":12},"teams":["Xz4mP","Hb2Rt"]}}`
+// Forward only: a cursor can lead to an empty last page, which is the end of
+// the results, not "nothing matched".
+func TestSearchACursorToAnEmptyLastPage(t *testing.T) {
+	body := `{"data":[],"meta":{"next_cursor":null,"has_more":false,
+	  "counts":{"project":3,"deal":72,"contract":12},"teams":["Xz4mP","Hb2Rt"]},"links":{"next":null}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
-	_, stderr, _ := h.run("search", "acme", "--env", "local", "--page", "9")
+	_, stderr, _ := h.run("search", "acme", "--env", "local", "--cursor", "eyJvIjo5fQ")
 
-	if want := "Page 9 is past the end: the results fill 4 pages.\n"; !strings.HasSuffix(stderr, want) {
+	if want := "No more results for \"acme\".\n"; !strings.HasSuffix(stderr, want) {
 		t.Errorf("stderr:\n%s\nwant it to end with %q", stderr, want)
+	}
+}
+
+// The cursor paginator carries no total. When the server sends no per-type
+// counts either, there is no tally line rather than a number made up from
+// this page alone.
+func TestSearchWithoutCountsShowsNoTally(t *testing.T) {
+	body := `{"data":[
+	  {"type":"deal","id":"K3mQz","team":"Xz4mP","title":"Dana Reed","subtitle":null,"status":null},
+	  {"type":"contract","id":"Xq7Lp","team":"Hb2Rt","title":"NDA","subtitle":null,"status":null}
+	],"meta":{"next_cursor":null,"has_more":false,"teams":["Xz4mP","Hb2Rt"]},"links":{"next":null}}`
+	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
+
+	_, stderr, code := h.run("search", "acme", "--env", "local")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	want := "local · \"acme\" · Acme Agency, Northwind\n" +
+		"Show one: basa deals show K3mQz --env local --team Xz4mP\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 }
 
@@ -365,7 +389,7 @@ func TestSearchOnAPageWithoutSubtitlesOrAllItsHits(t *testing.T) {
 	   "subtitle":null,"status":{"slug":"ready_for_signature","label":"Ready for Signature"}},
 	  {"type":"contract","id":"eba6l","team":"Hb2Rt","title":"BASA Influencer Campaign - Creator Agreement",
 	   "subtitle":null,"status":{"slug":"signed","label":"Signed"}}
-	],"meta":{"current_page":1,"last_page":29,"per_page":2,"total":57,
+	],"meta":{"next_cursor":"eyJvIjozfQ","has_more":true,
 	  "counts":{"contract":57},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 

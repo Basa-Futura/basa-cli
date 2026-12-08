@@ -133,7 +133,7 @@ func TestStringIDsDecode(t *testing.T) {
 	}
 
 	var meta SearchMeta
-	if err := json.Unmarshal([]byte(`{"current_page":1,"last_page":1,"per_page":25,"total":0,"counts":{},"teams":["Xz4mP","Hb2Rt"]}`), &meta); err != nil {
+	if err := json.Unmarshal([]byte(`{"next_cursor":null,"has_more":false,"counts":{},"teams":["Xz4mP","Hb2Rt"]}`), &meta); err != nil {
 		t.Fatalf("meta: %v", err)
 	}
 	if len(meta.Teams) != 2 || meta.Teams[1] != "Hb2Rt" {
@@ -184,3 +184,47 @@ func TestContactUpdateSendsNullToClear(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Next is the cursor to follow, and only when the server says there is more:
+// has_more with no cursor, or a cursor with has_more false, both end the walk
+// rather than loop on the first page.
+func TestPageMetaNext(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		meta PageMeta
+		want string
+	}{
+		{"more", PageMeta{NextCursor: ptr("c2"), HasMore: true}, "c2"},
+		{"last page", PageMeta{NextCursor: nil, HasMore: false}, ""},
+		{"more but no cursor", PageMeta{NextCursor: nil, HasMore: true}, ""},
+		{"cursor but no more", PageMeta{NextCursor: ptr("c2"), HasMore: false}, ""},
+		{"empty cursor", PageMeta{NextCursor: ptr(""), HasMore: true}, ""},
+	} {
+		if got := tc.meta.Next(); got != tc.want {
+			t.Errorf("%s: Next() = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCursorRefusalsAreTheOperatorsToFix(t *testing.T) {
+	c := New("local", "http://example.test", "t", false)
+
+	for _, tc := range []struct {
+		reason, wantMsg, wantHint string
+	}{
+		{"cursor_invalid", "The cursor is not valid.",
+			"Copy it exactly from basa's \"Next:\" line, or run the command again without --cursor to start from the first page."},
+		{"cursor_mismatch", "The cursor was made for other filters.",
+			"Run it with the same filters as the page it came from (--limit may change), or drop --cursor to start again."},
+	} {
+		body := []byte(`{"message":"` + tc.wantMsg + `","reason":"` + tc.reason + `","request_id":"r1"}`)
+		err := c.statusError(http.StatusBadRequest, http.Header{}, body)
+
+		if fail.CodeOf(err) != fail.CodeUsage || fail.MessageOf(err) != tc.wantMsg || fail.HintOf(err) != tc.wantHint {
+			t.Errorf("%s: code %d, message %q, hint %q", tc.reason, fail.CodeOf(err), fail.MessageOf(err), fail.HintOf(err))
+		}
+		if fail.ReasonOf(err) != tc.reason || fail.RequestIDOf(err) != "r1" {
+			t.Errorf("%s: reason %q, request id %q", tc.reason, fail.ReasonOf(err), fail.RequestIDOf(err))
+		}
+	}
+}

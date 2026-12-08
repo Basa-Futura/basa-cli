@@ -40,6 +40,7 @@ func newProjectsListCmd(deps *Deps) *cobra.Command {
 		archived string
 		search   string
 		limit    int
+		cursor   string
 	)
 
 	cmd := &cobra.Command{
@@ -47,7 +48,7 @@ func newProjectsListCmd(deps *Deps) *cobra.Command {
 		Short: "List the team's projects",
 		Args:  rejectStrayArgs("projects list", "projects show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filters := client.ProjectFilters{Search: search}
+			filters := client.ProjectFilters{Search: search, Cursor: cursor}
 			// Same reasoning as --archived below: a typed --limit 0 belongs to
 			// the server's validation, not to this client's default.
 			if cmd.Flags().Changed("limit") {
@@ -71,6 +72,7 @@ func newProjectsListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&archived, "archived", "", `Which to include: "false" for active (the default), "true" for archived only, "all" for both`)
 	cmd.Flags().StringVar(&search, "search", "", "Only those whose name, or whose brand's name, contains this")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many to show (1-100, default 25)")
+	addCursorFlag(cmd, &cursor)
 
 	return cmd
 }
@@ -152,12 +154,7 @@ func runProjectsList(ctx context.Context, deps *Deps, filters client.ProjectFilt
 		return err
 	}
 
-	// Say so when there is more than they are seeing. Silently truncating reads
-	// as "this is everything", which for a status report is worse than showing
-	// nothing.
-	if page.Meta.Total > len(page.Projects) {
-		deps.Out.Notice("Showing %d of %d. Use --limit to see more.", len(page.Projects), page.Meta.Total)
-	}
+	moreNotice(deps, page.Meta)
 
 	return nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"strconv"
 	"strings"
 )
 
@@ -40,9 +39,9 @@ type SearchHit struct {
 type SearchMeta struct {
 	PageMeta
 
-	// Counts has one entry per requested type, summing to Total. A type that
-	// was not requested is absent, not zero: zero means searched and nothing
-	// found.
+	// Counts has one entry per requested type. A type that was not requested
+	// is absent, not zero: zero means searched and nothing found. Nil when the
+	// server sends none, which the cursor paginator allows.
 	Counts map[string]int `json:"counts"`
 
 	// Teams are the team ids actually searched. It can be shorter than what
@@ -69,9 +68,11 @@ type SearchFilters struct {
 	// Team narrows the search to one team. Nil is every team the caller reads.
 	Team *string
 
-	// Pointers: see DealFilters.Limit.
+	// Pointer: see DealFilters.Limit.
 	Limit *int
-	Page  *int
+
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f SearchFilters) query() url.Values {
@@ -83,12 +84,7 @@ func (f SearchFilters) query() url.Values {
 	if f.Team != nil {
 		q.Set("team", *f.Team)
 	}
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
-	if f.Page != nil {
-		q.Set("page", strconv.Itoa(*f.Page))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 

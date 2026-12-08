@@ -17,7 +17,7 @@ const (
 
 // The API reference's example (basa-web docs/cli/api.md) plus a contact with
 // no socials, no tags and no email, which is what a seller with neither an
-// override nor an account email looks like. One page of two out of 30.
+// override nor an account email looks like. One page of two, with more after it.
 const contactsBody = `{"data":[
   {"id":"` + anaID + `","name":"Ana Souza","email":"ana@example.com",
    "platforms":[
@@ -27,7 +27,8 @@ const contactsBody = `{"data":[
    "updated_at":"2026-10-21T14:03:11+00:00"},
   {"id":"` + samID + `","name":"Sam Rivera","email":null,"platforms":[],"tags":[],
    "updated_at":"2026-10-20T09:00:00+00:00"}
-],"meta":{"current_page":1,"last_page":15,"per_page":2,"total":30}}`
+],"meta":{"next_cursor":"eyJuIjoiU2FtIn0","has_more":true},
+  "links":{"next":"http://example.test/api/v1/teams/Xz4mP/contacts?cursor=eyJuIjoiU2FtIn0"}}`
 
 const contactBody = `{"data":{"id":"` + anaID + `","name":"Ana Souza","email":"ana@example.com",
   "platforms":[
@@ -90,7 +91,7 @@ func TestContactsListRendersATable(t *testing.T) {
 		t.Errorf("stdout:\n%s\nwant:\n%s", stdout, wantOut)
 	}
 	wantErr := "local · Acme Agency\n" +
-		"Showing 1–2 of 30. Next: --page 2. Or narrow it with --search, --project or --tag.\n"
+		"There are more. Next: --cursor eyJuIjoiU2FtIn0. Or narrow it with --search, --project or --tag.\n"
 	if stderr != wantErr {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, wantErr)
 	}
@@ -100,7 +101,7 @@ func TestContactsListRendersATable(t *testing.T) {
 func TestContactsListDropsEmptyColumns(t *testing.T) {
 	body := `{"data":[{"id":"` + samID + `","name":"Sam Rivera","email":"sam@example.com",
 	  "platforms":[],"tags":[],"updated_at":"2026-10-20T09:00:00+00:00"}],
-	  "meta":{"current_page":1,"last_page":1,"per_page":25,"total":1}}`
+	  "meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 	h, _ := contactsHarness(t, http.StatusOK, body)
 
 	stdout, stderr, code := h.run("contacts", "list", "--env", "local")
@@ -121,14 +122,14 @@ func TestContactsListForwardsItsFilters(t *testing.T) {
 
 	_, stderr, code := h.run("contacts", "list", "--env", "local",
 		"--search", "ana", "--project", "9f2c1111-2222-3333-4444-555566667777",
-		"--sort-by", "updated_at", "--sort-order", "desc", "--limit", "50", "--page", "3")
+		"--sort-by", "updated_at", "--sort-order", "desc", "--limit", "50", "--cursor", "eyJuIjoiU2FtIn0")
 
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 	want := map[string]string{
 		"search": "ana", "project": "9f2c1111-2222-3333-4444-555566667777",
-		"sort_by": "updated_at", "sort_order": "desc", "per_page": "50", "page": "3",
+		"sort_by": "updated_at", "sort_order": "desc", "limit": "50", "cursor": "eyJuIjoiU2FtIn0",
 	}
 	for k, v := range want {
 		if got := call.query.Get(k); got != v {
@@ -178,7 +179,7 @@ func TestContactsListForwardsAnEmptySortAndRelaysThe422(t *testing.T) {
 }
 
 func TestContactsListEmpty(t *testing.T) {
-	h, _ := contactsHarness(t, http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0}}`)
+	h, _ := contactsHarness(t, http.StatusOK, `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`)
 
 	stdout, stderr, code := h.run("contacts", "list", "--env", "local", "--search", "zzz")
 
@@ -193,13 +194,18 @@ func TestContactsListEmpty(t *testing.T) {
 	}
 }
 
-func TestContactsListPastTheLastPage(t *testing.T) {
-	h, _ := contactsHarness(t, http.StatusOK, `{"data":[],"meta":{"current_page":9,"last_page":2,"per_page":25,"total":30}}`)
+// A page with nothing after it prints no "Next:" line.
+func TestContactsListLastPageHasNoNextLine(t *testing.T) {
+	last := strings.Replace(contactsBody, `"meta":{"next_cursor":"eyJuIjoiU2FtIn0","has_more":true}`, `"meta":{"next_cursor":null,"has_more":false}`, 1)
+	h, _ := contactsHarness(t, http.StatusOK, last)
 
-	_, stderr, _ := h.run("contacts", "list", "--env", "local", "--page", "9")
+	_, stderr, code := h.run("contacts", "list", "--env", "local", "--cursor", "eyJuIjoiU2FtIn0")
 
-	if want := "Page 9 is past the end: the contacts fill 2 pages.\n"; !strings.HasSuffix(stderr, want) {
-		t.Errorf("stderr:\n%s\nwant it to end with %q", stderr, want)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	if stderr != "local · Acme Agency\n" {
+		t.Errorf("stderr = %q, want only the heading", stderr)
 	}
 }
 

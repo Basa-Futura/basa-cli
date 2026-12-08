@@ -25,10 +25,10 @@ const notificationsBody = `{"data":[
   {"id":"` + signedID + `","type":"contract_signed",
    "message":"Northwind Trading signed the Spring Campaign contract.",
    "read":false,"read_at":null,"created_at":"2026-09-16T12:00:00+00:00"}
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 const emptyNotificationsBody = `{"data":[],
-  "meta":{"current_page":1,"last_page":1,"per_page":25,"total":0}}`
+  "meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 // notificationsAPI serves the notifications endpoints and records what it was
 // asked for. It records /me hits too, because a notification is not team-scoped
@@ -125,7 +125,7 @@ func TestNotificationsListForwardsItsFilters(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d. stderr:\n%s", code, stderr)
 	}
-	for _, want := range []string{"read=all", "sort_order=asc", "per_page=50"} {
+	for _, want := range []string{"read=all", "sort_order=asc", "limit=50"} {
 		if !strings.Contains(call.query, want) {
 			t.Errorf("query %q is missing %q", call.query, want)
 		}
@@ -216,7 +216,7 @@ func TestNotificationsListShowsReadColumnWhenMixed(t *testing.T) {
 	   "read":false,"read_at":null,"created_at":"2026-09-17T09:30:00+00:00"},
 	  {"id":"` + signedID + `","type":"contract_signed","message":"Read one.",
 	   "read":true,"read_at":"2026-09-17T10:00:00+00:00","created_at":"2026-09-16T12:00:00+00:00"}
-	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+	],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 	h := newHarness(t, notificationsAPI(mixed, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
@@ -239,7 +239,7 @@ func TestNotificationsListTruncatesLongMessagesSafely(t *testing.T) {
 	body := `{"data":[
 	  {"id":"` + assignedID + `","type":"deal_assigned","message":"` + long + `",
 	   "read":false,"read_at":null,"created_at":"2026-09-17T09:30:00+00:00"}
-	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":1}}`
+	],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 	h := newHarness(t, notificationsAPI(body, nil))
 	t.Setenv(config.EnvVarToken, "42|token")

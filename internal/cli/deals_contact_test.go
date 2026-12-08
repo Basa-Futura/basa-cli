@@ -25,7 +25,7 @@ const contactDealsBody = `{"data":[
    "brand":{"name":"Northwind"},"role":{"name":"Creator"},
    "counterparty":{"name":"Ana Souza","contact_id":"` + contactID + `"},"assigned_to":null,
    "sent_at":null,"updated_at":"2026-08-10T09:30:00+00:00"}
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 // dealsQueries routes /me (one team, id 7) and the deals endpoints, answering
 // deals with status and body and recording every deals query in order.
@@ -70,8 +70,23 @@ func TestDealsListForwardsTheContactFilter(t *testing.T) {
 // --all walks the pages with the same filters, so every page stays narrowed
 // to the contact.
 func TestDealsListAllKeepsTheContactFilterOnEveryPage(t *testing.T) {
-	body := strings.Replace(contactDealsBody, `"last_page":1`, `"last_page":2`, 1)
-	h, queries := contactDealsHarness(t, http.StatusOK, body)
+	first := strings.Replace(contactDealsBody,
+		`"meta":{"next_cursor":null,"has_more":false}`, `"meta":{"next_cursor":"c2","has_more":true}`, 1)
+	queries := &[]url.Values{}
+	h := newHarness(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/api/v1/me") {
+			_, _ = w.Write([]byte(meWith("Acme Agency")))
+			return
+		}
+		*queries = append(*queries, r.URL.Query())
+		if r.URL.Query().Get("cursor") == "c2" {
+			_, _ = w.Write([]byte(contactDealsBody))
+			return
+		}
+		_, _ = w.Write([]byte(first))
+	})
+	t.Setenv(config.EnvVarToken, "42|token")
 
 	_, stderr, code := h.run("deals", "list", "--env", "local", "--contact", contactID, "--all")
 

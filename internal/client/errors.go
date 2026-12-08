@@ -115,7 +115,25 @@ func (c *Client) mapStatus(status int, header http.Header, body []byte, apiErr A
 			"This is a bug in basa — report it with the command you ran.",
 		)
 
-	case http.StatusBadRequest, http.StatusUnsupportedMediaType:
+	case http.StatusBadRequest:
+		// The two cursor refusals are about a --cursor the operator typed,
+		// so they are theirs to fix, not basa's bug. The server's sentence
+		// says what was wrong; the hint says what to do in basa's terms.
+		switch apiErr.Reason {
+		case fail.ReasonCursorInvalid:
+			if msg == "" {
+				msg = "That --cursor is not one basa can use."
+			}
+			return fail.UsageHint(msg, "Copy it exactly from basa's \"Next:\" line, or run the command again without --cursor to start from the first page.")
+		case fail.ReasonCursorMismatch:
+			if msg == "" {
+				msg = "That --cursor belongs to a listing with other filters or another order."
+			}
+			return fail.UsageHint(msg, "Run it with the same filters as the page it came from (--limit may change), or drop --cursor to start again.")
+		}
+		fallthrough
+
+	case http.StatusUnsupportedMediaType:
 		// json_object_required, json_required: basa built the request, so these
 		// are basa's bug, not the operator's typo. The server's sentence says
 		// what was wrong with it.

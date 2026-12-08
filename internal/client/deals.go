@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"strconv"
 
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
@@ -76,9 +75,10 @@ type DealFilters struct {
 	// message. Collapsing the two returned a default page and reported it as
 	// success -- the same defect ProjectFilters.Archived describes.
 	Limit *int
-	// Page is the paginator page to fetch. Zero means the server's first, and
-	// only the page-walking helpers ever set it.
-	Page int
+	// Cursor is a NextCursor from an earlier page of the same listing, or ""
+	// for the first page. The server refuses one reused with other filters
+	// (cursor_mismatch); changing Limit between pages is allowed.
+	Cursor string
 }
 
 func (f DealFilters) query() url.Values {
@@ -92,16 +92,11 @@ func (f DealFilters) query() url.Values {
 	if f.Contact != "" {
 		q.Set("contact", f.Contact)
 	}
-	if f.Page > 0 {
-		q.Set("page", strconv.Itoa(f.Page))
-	}
 	// Any value the operator actually typed is forwarded, 0 and negatives
 	// included: the server's own 1-100 message is the right answer to an
 	// invalid page size, and dropping it here returned a default page and
 	// looked like success.
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 
@@ -133,14 +128,14 @@ func (c *Client) DealsRaw(ctx context.Context, teamID string, filters DealFilter
 // number here fails loudly rather than silently.
 const maxPageSize = 100
 
-// eachDealsPage fetches every page of a listing in order and hands each raw
-// body to visit. The first page's paginator metadata decides how many follow.
+// eachDealsPage fetches every page of a listing in order, following each
+// page's next_cursor until has_more is false, and hands each raw body to
+// visit. It starts from filters.Cursor, so a walk can resume mid-listing.
 func (c *Client) eachDealsPage(ctx context.Context, teamID string, filters DealFilters, visit func(body []byte) error) error {
 	pageSize := maxPageSize
 	filters.Limit = &pageSize
-	for page := 1; ; page++ {
-		filters.Page = page
-
+	seen := map[string]bool{}
+	for {
 		var raw json.RawMessage
 		if err := c.get(ctx, c.dealsPath(teamID, filters), &raw); err != nil {
 			return err
@@ -154,9 +149,22 @@ func (c *Client) eachDealsPage(ctx context.Context, teamID string, filters DealF
 		if err := visit(raw); err != nil {
 			return err
 		}
-		if page >= envelope.Meta.LastPage {
+
+		next := envelope.Meta.Next()
+		if next == "" {
 			return nil
 		}
+		// A cursor the walk has already followed would repeat pages forever.
+		// The server should never send one; if it does, stop and say so
+		// rather than spend the rate limit on a loop.
+		if seen[next] {
+			return fail.UsageHint(
+				"The server sent the same page twice while basa was fetching every deal, so basa stopped.",
+				"This is not something you can fix — report it with the command you ran.",
+			)
+		}
+		seen[next] = true
+		filters.Cursor = next
 	}
 }
 
@@ -178,7 +186,7 @@ func (c *Client) DealsAll(ctx context.Context, teamID string, filters DealFilter
 	if err != nil {
 		return nil, err
 	}
-	all.Meta = PageMeta{CurrentPage: 1, LastPage: 1, PerPage: len(all.Deals), Total: len(all.Deals)}
+	all.Meta = PageMeta{}
 	return all, nil
 }
 
@@ -200,10 +208,17 @@ func (c *Client) DealsAllRaw(ctx context.Context, teamID string, filters DealFil
 	if err != nil {
 		return nil, err
 	}
-	out, err := json.Marshal(struct {
-		Data []json.RawMessage `json:"data"`
-		Meta PageMeta          `json:"meta"`
-	}{items, PageMeta{CurrentPage: 1, LastPage: 1, PerPage: len(items), Total: len(items)}})
+	// The combined listing is a single last page: no cursor, nothing more,
+	// and no next link, in the shape every list answers with.
+	var envelope struct {
+		Data  []json.RawMessage `json:"data"`
+		Meta  PageMeta          `json:"meta"`
+		Links struct {
+			Next *string `json:"next"`
+		} `json:"links"`
+	}
+	envelope.Data = items
+	out, err := json.Marshal(envelope)
 	if err != nil {
 		return nil, fail.Wrap(fail.CodeUsage, "Could not assemble the combined listing.", err)
 	}

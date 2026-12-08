@@ -20,9 +20,16 @@ func dealJSON(id, statusSlug, statusLabel, project, brand, counterparty, updated
 		id, statusSlug, statusLabel, strings.ReplaceAll(project, " ", "-"), project, brand, counterparty, updated)
 }
 
-func dealsPage(deals []string, current, last, total int) string {
-	return fmt.Sprintf(`{"data":[%s],"meta":{"current_page":%d,"last_page":%d,"per_page":100,"total":%d}}`,
-		strings.Join(deals, ","), current, last, total)
+// dealsPage is one page of a cursor listing. next is the cursor of the page
+// after it, or "" for the last page.
+func dealsPage(deals []string, next string) string {
+	meta := `{"next_cursor":null,"has_more":false}`
+	links := `{"next":null}`
+	if next != "" {
+		meta = fmt.Sprintf(`{"next_cursor":%q,"has_more":true}`, next)
+		links = fmt.Sprintf(`{"next":"http://example.test/api/v1/teams/Xz4mP/deals?cursor=%s"}`, next)
+	}
+	return fmt.Sprintf(`{"data":[%s],"meta":%s,"links":%s}`, strings.Join(deals, ","), meta, links)
 }
 
 // Forty-seven rows repeating one project name and one brand is noise. When the
@@ -32,7 +39,7 @@ func TestDealsListSaysAUniformProjectOnceInTheHeading(t *testing.T) {
 	body := dealsPage([]string{
 		dealJSON("aaa", "completed", "Completed", "Spring Campaign", "Acme", "Sam Rivera", "2026-06-01T10:00:00+00:00"),
 		dealJSON("bbb", "completed", "Completed", "Spring Campaign", "Acme", "Jordan Lee", "2026-06-02T10:00:00+00:00"),
-	}, 1, 1, 2)
+	}, "")
 	h := newHarness(t, apiFor(meWith("Acme Agency"), body, nil))
 	t.Setenv(config.EnvVarToken, "42|t")
 
@@ -53,7 +60,7 @@ func TestDealsListKeepsProjectColumnsWhenProjectsDiffer(t *testing.T) {
 	body := dealsPage([]string{
 		dealJSON("aaa", "completed", "Completed", "Spring Campaign", "Acme", "Sam Rivera", "2026-06-01T10:00:00+00:00"),
 		dealJSON("bbb", "completed", "Completed", "Autumn Push", "Northwind", "Jordan Lee", "2026-06-02T10:00:00+00:00"),
-	}, 1, 1, 2)
+	}, "")
 	h := newHarness(t, apiFor(meWith("Acme Agency"), body, nil))
 	t.Setenv(config.EnvVarToken, "42|t")
 
@@ -79,7 +86,7 @@ func TestDealsListGroupsByStatusMostRecentGroupFirstAndTallies(t *testing.T) {
 		dealJSON("bbb", "outreach_assigned", "Ready to Send", "Spring Campaign", "Acme", "B", "2026-07-14T18:36:52+00:00"),
 		dealJSON("ccc", "inactive", "On Hold", "Spring Campaign", "Acme", "C", "2026-05-28T09:00:00+00:00"),
 		dealJSON("ddd", "completed", "Completed", "Spring Campaign", "Acme", "D", "2026-06-01T10:00:00+00:00"),
-	}, 1, 1, 4)
+	}, "")
 	h := newHarness(t, apiFor(meWith("Acme Agency"), body, nil))
 	t.Setenv(config.EnvVarToken, "42|t")
 
@@ -112,10 +119,10 @@ func pagedAPI(pages *[]string, perPage *[]string) http.HandlerFunc {
 		dealJSON("p1a", "completed", "Completed", "Spring Campaign", "Acme", "A", "2026-06-01T10:00:00+00:00"),
 		strings.Replace(dealJSON("p1b", "completed", "Completed", "Spring Campaign", "Acme", "B", "2026-06-01T10:00:00+00:00"),
 			`"sent_at":null`, `"sent_at":null,"extra":"kept"`, 1),
-	}, 1, 2, 3)
+	}, "c2")
 	page2 := dealsPage([]string{
 		dealJSON("p2a", "completed", "Completed", "Spring Campaign", "Acme", "C", "2026-06-01T10:00:00+00:00"),
-	}, 2, 2, 3)
+	}, "")
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -124,9 +131,15 @@ func pagedAPI(pages *[]string, perPage *[]string) http.HandlerFunc {
 			return
 		}
 		q := r.URL.Query()
-		*pages = append(*pages, q.Get("page"))
-		*perPage = append(*perPage, q.Get("per_page"))
-		if q.Get("page") == "2" {
+		*pages = append(*pages, q.Get("cursor"))
+		*perPage = append(*perPage, q.Get("limit"))
+		if q.Has("page") || q.Has("per_page") {
+			// What the real server does: the page paginator is gone.
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"message":"The page parameter is no longer supported.","reason":"validation_failed","request_id":"r"}`))
+			return
+		}
+		if q.Get("cursor") == "c2" {
 			_, _ = w.Write([]byte(page2))
 			return
 		}
@@ -134,9 +147,9 @@ func pagedAPI(pages *[]string, perPage *[]string) http.HandlerFunc {
 	}
 }
 
-// --all walks every page at the server's largest page size, so a team with
-// many deals costs as few requests as possible against the rate limit, and
-// nothing is left to warn about.
+// --all follows next_cursor until has_more is false, at the server's largest
+// page size, so a team with many deals costs as few requests as possible
+// against the rate limit, and nothing is left to warn about.
 func TestDealsListAllWalksEveryPage(t *testing.T) {
 	var pages, perPage []string
 	h := newHarness(t, pagedAPI(&pages, &perPage))
@@ -152,15 +165,16 @@ func TestDealsListAllWalksEveryPage(t *testing.T) {
 			t.Errorf("%s missing:\n%s", id, stdout)
 		}
 	}
-	if got := strings.Join(pages, ","); got != "1,2" {
-		t.Errorf("pages requested = %q, want 1,2", got)
+	// No cursor for the first page, then the one page 1 handed back.
+	if got := strings.Join(pages, ","); got != ",c2" {
+		t.Errorf("cursors sent = %q, want \",c2\"", got)
 	}
 	for _, pp := range perPage {
 		if pp != "100" {
-			t.Errorf("per_page = %q, want 100 (the server's maximum)", pp)
+			t.Errorf("limit = %q, want 100 (the server's maximum)", pp)
 		}
 	}
-	if strings.Contains(stderr, "Showing") {
+	if strings.Contains(stderr, "There are more") {
 		t.Errorf("--all has nothing left to warn about:\n%s", stderr)
 	}
 }
@@ -180,15 +194,19 @@ func TestDealsListAllJSONSplicesPagesVerbatim(t *testing.T) {
 	var doc struct {
 		Data []json.RawMessage `json:"data"`
 		Meta struct {
-			Total    int `json:"total"`
-			LastPage int `json:"last_page"`
+			NextCursor *string `json:"next_cursor"`
+			HasMore    *bool   `json:"has_more"`
 		} `json:"meta"`
+		Links struct {
+			Next *string `json:"next"`
+		} `json:"links"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
 		t.Fatalf("not JSON: %v\n%s", err, stdout)
 	}
-	if len(doc.Data) != 3 || doc.Meta.Total != 3 || doc.Meta.LastPage != 1 {
-		t.Errorf("want 3 items, total 3, one page; got %d items, total %d, last_page %d", len(doc.Data), doc.Meta.Total, doc.Meta.LastPage)
+	// The combined listing is one last page: three items, nothing more.
+	if len(doc.Data) != 3 || doc.Meta.HasMore == nil || *doc.Meta.HasMore || doc.Meta.NextCursor != nil || doc.Links.Next != nil {
+		t.Errorf("want 3 items on a last page; got %d items, meta %+v, links %+v", len(doc.Data), doc.Meta, doc.Links)
 	}
 	// The encoder re-indents, so byte-compare the *content*, not the bytes: an
 	// unknown field must come through with its value intact.
@@ -225,7 +243,7 @@ func TestDealsListOrdersCorrectlyWithFractionalSecondTimestamps(t *testing.T) {
 	body := dealsPage([]string{
 		dealJSON("older", "inactive", "On Hold", "Spring Campaign", "Acme", "A", "2026-05-29T18:44:39.123456+00:00"),
 		dealJSON("newer", "outreach_assigned", "Ready to Send", "Spring Campaign", "Acme", "B", "2026-07-14T18:36:52.5+00:00"),
-	}, 1, 1, 2)
+	}, "")
 	h := newHarness(t, apiFor(meWith("Acme Agency"), body, nil))
 	t.Setenv(config.EnvVarToken, "42|t")
 

@@ -22,7 +22,7 @@ const contractsBody = `{"data":[
    "sender_team":{"id":"Xz4mP","name":"Acme Agency"},
    "recipient":"Jordan Lee","signed_at":null,"declined_at":null,
    "updated_at":"2026-08-17T09:30:00+00:00"}
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 // contractsAPI routes /me and the contracts endpoints, recording the last query
 // so tests can assert filters reached the server.
@@ -102,7 +102,8 @@ func TestContractsListJSONEmitsTheAPIShape(t *testing.T) {
 			} `json:"deal"`
 		} `json:"data"`
 		Meta struct {
-			Total int `json:"total"`
+			HasMore    *bool   `json:"has_more"`
+			NextCursor *string `json:"next_cursor"`
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
@@ -115,8 +116,8 @@ func TestContractsListJSONEmitsTheAPIShape(t *testing.T) {
 	if payload.Data[1].Deal != nil {
 		t.Errorf("standalone contract should have a null deal, got %+v", payload.Data[1].Deal)
 	}
-	if payload.Meta.Total != 2 {
-		t.Errorf("meta.total did not survive: %d", payload.Meta.Total)
+	if payload.Meta.HasMore == nil || *payload.Meta.HasMore {
+		t.Errorf("meta.has_more did not survive as false: %+v", payload.Meta)
 	}
 }
 
@@ -133,8 +134,8 @@ func TestContractsListPassesTheStatusFilter(t *testing.T) {
 	if !strings.Contains(query, "status=ready_for_signature") {
 		t.Errorf("status filter did not reach the server, query was %q", query)
 	}
-	if !strings.Contains(query, "per_page=3") {
-		t.Errorf("--limit did not become per_page, query was %q", query)
+	if !strings.Contains(query, "limit=3") {
+		t.Errorf("--limit did not become limit, query was %q", query)
 	}
 }
 
@@ -177,13 +178,13 @@ func TestContractsListForwardsAnOutOfRangeLimit(t *testing.T) {
 
 	_, _, _ = h.run("contracts", "list", "--limit", "-1", "--env", "local")
 
-	if !strings.Contains(query, "per_page=-1") {
-		t.Errorf("per_page=-1 should reach the server, got query %q", query)
+	if !strings.Contains(query, "limit=-1") {
+		t.Errorf("limit=-1 should reach the server, got query %q", query)
 	}
 }
 
 func TestContractsListSaysSoWhenEmpty(t *testing.T) {
-	empty := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0}}`
+	empty := `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 	h := newHarness(t, contractsAPI(meWith("Acme Agency"), empty, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
@@ -198,13 +199,13 @@ func TestContractsListSaysSoWhenEmpty(t *testing.T) {
 }
 
 func TestContractsListWarnsWhenTruncated(t *testing.T) {
-	truncated := strings.Replace(contractsBody, `"total":2`, `"total":31`, 1)
+	truncated := strings.Replace(contractsBody, `"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}`, `"meta":{"next_cursor":"eyJpZCI6NDB9","has_more":true},"links":{"next":"http://x/next"}`, 1)
 	h := newHarness(t, contractsAPI(meWith("Acme Agency"), truncated, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
 	_, stderr, _ := h.run("contracts", "list", "--env", "local")
 
-	if !strings.Contains(stderr, "of 31") {
+	if !strings.Contains(stderr, "There are more. Next: --cursor eyJpZCI6NDB9") {
 		t.Errorf("should warn that more exist, got:\n%s", stderr)
 	}
 }
@@ -298,8 +299,8 @@ func TestContractsListForwardsAnExplicitZeroLimit(t *testing.T) {
 
 	_, _, _ = h.run("contracts", "list", "--limit", "0", "--env", "local")
 
-	if !strings.Contains(query, "per_page=0") {
-		t.Errorf("per_page=0 should reach the server, got query %q", query)
+	if !strings.Contains(query, "limit=0") {
+		t.Errorf("limit=0 should reach the server, got query %q", query)
 	}
 }
 
@@ -310,7 +311,7 @@ func TestContractsListOmitsAnUnsetLimit(t *testing.T) {
 
 	_, _, _ = h.run("contracts", "list", "--env", "local")
 
-	if strings.Contains(query, "per_page") {
-		t.Errorf("an unset --limit should send no per_page, got query %q", query)
+	if strings.Contains(query, "limit") {
+		t.Errorf("an unset --limit should send no limit, got query %q", query)
 	}
 }

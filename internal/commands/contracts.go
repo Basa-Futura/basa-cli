@@ -35,6 +35,7 @@ func newContractsListCmd(deps *Deps) *cobra.Command {
 	var (
 		status string
 		limit  int
+		cursor string
 	)
 
 	cmd := &cobra.Command{
@@ -42,7 +43,7 @@ func newContractsListCmd(deps *Deps) *cobra.Command {
 		Short: "List the team's contracts",
 		Args:  rejectStrayArgs("contracts list", "contracts show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filters := client.ContractFilters{Status: status}
+			filters := client.ContractFilters{Status: status, Cursor: cursor}
 			// See the same guard on deals list: a typed --limit 0 belongs to
 			// the server's validation, not to this client's default.
 			if cmd.Flags().Changed("limit") {
@@ -55,6 +56,7 @@ func newContractsListCmd(deps *Deps) *cobra.Command {
 
 	cmd.Flags().StringVar(&status, "status", "", "Only this status (draft, ready_for_signature, signed, declined, voided)")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many to show (1-100, default 25)")
+	addCursorFlag(cmd, &cursor)
 
 	return cmd
 }
@@ -112,9 +114,7 @@ func runContractsList(ctx context.Context, deps *Deps, filters client.ContractFi
 		return err
 	}
 
-	if page.Meta.Total > len(page.Contracts) {
-		deps.Out.Notice("Showing %d of %d. Use --limit to see more.", len(page.Contracts), page.Meta.Total)
-	}
+	moreNotice(deps, page.Meta)
 
 	return nil
 }

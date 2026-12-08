@@ -69,7 +69,7 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 		sortBy    string
 		sortOrder string
 		limit     int
-		page      int
+		cursor    string
 	)
 
 	cmd := &cobra.Command{
@@ -77,7 +77,7 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 		Short: "List the team's contacts",
 		Args:  rejectStrayArgs("contacts list", "contacts show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filters := client.ContactFilters{Search: search, Project: project, Tags: tags}
+			filters := client.ContactFilters{Search: search, Project: project, Tags: tags, Cursor: cursor}
 
 			// Whether each flag was typed, not whether it is non-empty, so an
 			// empty or out-of-range value reaches the server and its 422 answers
@@ -91,9 +91,6 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 			if cmd.Flags().Changed("limit") {
 				filters.Limit = &limit
 			}
-			if cmd.Flags().Changed("page") {
-				filters.Page = &page
-			}
 
 			return runContactsList(cmd.Context(), deps, filters)
 		},
@@ -105,7 +102,7 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&sortBy, "sort-by", "", `Order by "name" (the default), "email" or "updated_at"`)
 	cmd.Flags().StringVar(&sortOrder, "sort-order", "", `"asc" (the default) or "desc"`)
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many per page (1-100, default 25)")
-	cmd.Flags().IntVar(&page, "page", 0, "Which page (default 1)")
+	addCursorFlag(cmd, &cursor)
 
 	return cmd
 }
@@ -148,11 +145,7 @@ func runContactsList(ctx context.Context, deps *Deps, filters client.ContactFilt
 	deps.Out.Notice("%s", heading)
 
 	if len(page.Contacts) == 0 {
-		if page.Meta.Total > 0 {
-			deps.Out.Notice("Page %d is past the end: the contacts fill %d %s.", page.Meta.CurrentPage, page.Meta.LastPage, nounCount(page.Meta.LastPage, "page"))
-		} else {
-			deps.Out.Notice("No contacts matched.")
-		}
+		deps.Out.Notice("No contacts matched.")
 		return nil
 	}
 
@@ -195,15 +188,7 @@ func runContactsList(ctx context.Context, deps *Deps, filters client.ContactFilt
 		return err
 	}
 
-	if page.Meta.Total > len(page.Contacts) {
-		from := (page.Meta.CurrentPage-1)*page.Meta.PerPage + 1
-		to := from + len(page.Contacts) - 1
-		next := "Narrow it with --search, --project or --tag."
-		if page.Meta.CurrentPage < page.Meta.LastPage {
-			next = fmt.Sprintf("Next: --page %d. Or narrow it with --search, --project or --tag.", page.Meta.CurrentPage+1)
-		}
-		deps.Out.Notice("Showing %d–%d of %d. %s", from, to, page.Meta.Total, next)
-	}
+	moreNotice(deps, page.Meta, "narrow it with --search, --project or --tag")
 
 	return nil
 }

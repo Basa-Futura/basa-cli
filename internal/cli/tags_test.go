@@ -17,7 +17,7 @@ import (
 const tagsBody = `{"data":[
   {"id":"k3Xq9","type":"Region","name":"LATAM"},
   {"id":"p7Lm2","type":"Tier","name":"Priority"}
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 type tagsCall struct {
 	path  string
@@ -76,7 +76,7 @@ func TestTagsListRendersATable(t *testing.T) {
 }
 
 func TestTagsListWithNoTags(t *testing.T) {
-	h, _ := tagsHarness(t, http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0}}`)
+	h, _ := tagsHarness(t, http.StatusOK, `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`)
 
 	stdout, stderr, code := h.run("tags", "list", "--env", "local")
 
@@ -94,18 +94,36 @@ func TestTagsListWithNoTags(t *testing.T) {
 
 func TestTagsListPassesPagingAndSaysWhatIsNext(t *testing.T) {
 	h, call := tagsHarness(t, http.StatusOK, `{"data":[{"id":"k3Xq9","type":"Region","name":"LATAM"},{"id":"p7Lm2","type":"Tier","name":"Priority"}],
-	  "meta":{"current_page":1,"last_page":3,"per_page":2,"total":5}}`)
+	  "meta":{"next_cursor":"eyJ0IjoyfQ","has_more":true},"links":{"next":"https://basa.test/api/v1/teams/Xz4mP/tags?cursor=eyJ0IjoyfQ"}}`)
 
-	_, stderr, code := h.run("tags", "list", "--limit", "2", "--page", "1", "--env", "local")
+	_, stderr, code := h.run("tags", "list", "--limit", "2", "--cursor", "eyJ0IjoxfQ", "--env", "local")
 
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if got := call.query.Get("per_page") + "," + call.query.Get("page"); got != "2,1" {
-		t.Errorf("per_page,page = %s, want 2,1", got)
+	if got := call.query.Get("limit") + "," + call.query.Get("cursor"); got != "2,eyJ0IjoxfQ" {
+		t.Errorf("limit,cursor = %s, want 2,eyJ0IjoxfQ", got)
 	}
-	if want := "Showing 1–2 of 5. Next: --page 2.\n"; !strings.HasSuffix(stderr, want) {
+	if call.query.Has("page") || call.query.Has("per_page") {
+		t.Errorf("query %v carries the removed page paginator", call.query)
+	}
+	if want := "There are more. Next: --cursor eyJ0IjoyfQ.\n"; !strings.HasSuffix(stderr, want) {
 		t.Errorf("stderr = %q, want it to end %q", stderr, want)
+	}
+}
+
+// Reached by --cursor, an empty page is the end of the list: the team still
+// has tags, so "has no tags" would be wrong.
+func TestTagsListPastTheLastPage(t *testing.T) {
+	h, _ := tagsHarness(t, http.StatusOK, `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`)
+
+	_, stderr, code := h.run("tags", "list", "--cursor", "eyJ0Ijo5fQ", "--env", "local")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	if want := "local · Acme Agency\nNo more tags.\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 }
 

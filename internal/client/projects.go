@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"strconv"
 )
 
 // Project mirrors the fields of the projects endpoints that the CLI renders.
@@ -58,6 +57,9 @@ type ProjectFilters struct {
 	Search   string
 	// Pointer: see DealFilters.Limit.
 	Limit *int
+
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f ProjectFilters) query() url.Values {
@@ -75,9 +77,7 @@ func (f ProjectFilters) query() url.Values {
 	// Pointer for the same reason as DealFilters: an out-of-range value, 0
 	// included, is the operator asking for something invalid, and the server
 	// owns that message.
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 

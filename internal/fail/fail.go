@@ -124,6 +124,8 @@ const (
 	ReasonTeamMembership    = "team_membership"
 	ReasonStaleVersion      = "stale_version"
 	ReasonIfMatchRequired   = "if_match_required"
+	ReasonCursorInvalid     = "cursor_invalid"
+	ReasonCursorMismatch    = "cursor_mismatch"
 )
 
 // Usage is for "you typed something wrong".

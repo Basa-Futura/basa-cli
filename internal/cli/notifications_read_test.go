@@ -233,10 +233,10 @@ func TestNotificationsReadUntilWithoutAll(t *testing.T) {
 
 // --- all of them -----------------------------------------------------------
 
-// The newest unread one, as GET /notifications answers per_page=1, newest first.
+// The newest unread one, as GET /notifications answers limit=1, newest first.
 const newestUnreadFeed = `{"data":[{"id":"` + assignedID + `","type":"deal_assigned","message":"Dana assigned you to Spring Launch.",
   "read":false,"read_at":null,"created_at":"2026-12-11T14:00:00+00:00"}],
-  "meta":{"current_page":1,"last_page":3,"per_page":1,"total":3}}`
+  "meta":{"next_cursor":"c2","has_more":true},"links":{"next":null}}`
 
 // basa looks up the newest unread notification and marks up to it, so one
 // that arrives while the command runs stays unread, as the API asks.
@@ -250,7 +250,7 @@ func TestNotificationsReadAllMarksUpToTheNewestUnread(t *testing.T) {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 	want := []string{
-		"GET /api/v1/notifications?per_page=1&sort_order=desc",
+		"GET /api/v1/notifications?limit=1&sort_order=desc",
 		"PATCH /api/v1/notifications",
 	}
 	if strings.Join(s.requests, ",") != strings.Join(want, ",") {
@@ -279,7 +279,7 @@ func TestNotificationsReadAllSaysOneInTheSingular(t *testing.T) {
 }
 
 func TestNotificationsReadAllWithNothingUnread(t *testing.T) {
-	s := &readStateServer{feed: `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":1,"total":0}}`}
+	s := &readStateServer{feed: `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`}
 	h := readStateHarness(t, s)
 
 	_, stderr, code := h.run("notifications", "read", "--all", "--env", "local")

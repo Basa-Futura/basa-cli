@@ -44,6 +44,7 @@ func newDealsListCmd(deps *Deps) *cobra.Command {
 		project string
 		contact string
 		limit   int
+		cursor  string
 		all     bool
 	)
 
@@ -52,7 +53,7 @@ func newDealsListCmd(deps *Deps) *cobra.Command {
 		Short: "List the team's deals",
 		Args:  rejectStrayArgs("deals list", "deals show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filters := client.DealFilters{Stage: stage, Project: project, Contact: contact}
+			filters := client.DealFilters{Stage: stage, Project: project, Contact: contact, Cursor: cursor}
 			// Whether --limit was typed at all, not whether its value is
 			// non-zero. `--limit 0` must reach the server so its 1-100 message
 			// answers it, instead of being folded into the default page size
@@ -69,6 +70,7 @@ func newDealsListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&project, "project", "", "Only this project (a project id)")
 	cmd.Flags().StringVar(&contact, "contact", "", "Only deals with this contact (an id from basa contacts list)")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many to show (1-100, default 25)")
+	addCursorFlag(cmd, &cursor)
 	cmd.Flags().BoolVar(&all, "all", false, "Every page, not just the first (cannot be combined with --limit)")
 
 	return cmd
@@ -186,12 +188,8 @@ func runDealsList(ctx context.Context, deps *Deps, filters client.DealFilters, a
 		return err
 	}
 
-	// Say so when there is more than they are seeing. Silently truncating a
-	// list reads as "this is everything", which for a status report is worse
-	// than showing nothing. --all has already fetched everything.
-	if !all && page.Meta.Total > len(page.Deals) {
-		deps.Out.Notice("Showing %d of %d. Use --limit to see more, or --all for everything.", len(page.Deals), page.Meta.Total)
-	}
+	// --all has already fetched everything, so its meta never has more.
+	moreNotice(deps, page.Meta, "--all for everything")
 
 	return nil
 }

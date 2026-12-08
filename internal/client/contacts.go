@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/Basa-Futura/basa-cli/internal/fail"
@@ -78,7 +77,9 @@ type ContactFilters struct {
 	SortBy    *string
 	SortOrder *string
 	Limit     *int
-	Page      *int
+
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f ContactFilters) query() url.Values {
@@ -98,12 +99,7 @@ func (f ContactFilters) query() url.Values {
 	if f.SortOrder != nil {
 		q.Set("sort_order", *f.SortOrder)
 	}
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
-	if f.Page != nil {
-		q.Set("page", strconv.Itoa(*f.Page))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 

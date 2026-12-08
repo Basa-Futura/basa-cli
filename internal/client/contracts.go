@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"strconv"
 )
 
 // Contract mirrors the fields of the contracts endpoints that the CLI renders.
@@ -40,6 +39,9 @@ type ContractFilters struct {
 	Status string
 	// Pointer: see DealFilters.Limit.
 	Limit *int
+
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f ContractFilters) query() url.Values {
@@ -50,9 +52,7 @@ func (f ContractFilters) query() url.Values {
 	// Pointer for the same reason as DealFilters: an out-of-range value, 0
 	// included, is the operator asking for something invalid, and the server
 	// owns that message.
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 
