@@ -121,7 +121,8 @@ does, and its 422 message is surfaced verbatim), and performs no arithmetic on d
 
 ```
 git grep -nE 'switch (stage|status)|case "outreach|case "draft' -- '*.go' | grep -v _test
-# no matches
+# one match, the HTTP status mapping:
+# internal/client/errors.go:22:	switch status {
 ```
 
 `shortDate` truncates an ISO-8601 string to its date. That is the whole of the "computation".
