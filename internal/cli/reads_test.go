@@ -136,7 +136,7 @@ func TestMeFoldsTheReadsThatReadStandsFor(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if want := "Can          read, contact.update, contact.create\n"; !strings.Contains(stdout, want) {
+	if want := "Token can    read, contact.update, contact.create\n"; !strings.Contains(stdout, want) {
 		t.Errorf("stdout:\n%s\nwant the line:\n%s", stdout, want)
 	}
 }
@@ -151,7 +151,7 @@ func TestMeListsEachReadOfANarrowedToken(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if want := "Can          contact.read, contact.update\n"; !strings.Contains(stdout, want) {
+	if want := "Token can    contact.read, contact.update\n"; !strings.Contains(stdout, want) {
 		t.Errorf("stdout:\n%s\nwant the line:\n%s", stdout, want)
 	}
 }
@@ -192,7 +192,7 @@ func TestContactsListByProjectWithALoginThatCannotViewDeals(t *testing.T) {
 		t.Errorf("exit %d, want 3", code)
 	}
 	want := "Your login to local cannot view deals, so it cannot filter contacts by project.\n" +
-		"Log in again: basa auth login --env local\n"
+		"Log in again and tick View on the Deals row: basa auth login --env local\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}

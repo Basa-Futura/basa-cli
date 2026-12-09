@@ -394,7 +394,7 @@ func runDealsShow(ctx context.Context, deps *Deps, id string) error {
 // server said it. Refused by role instead, the server's words stand.
 func dealsListError(err error, env string, named bool, filters client.DealFilters) error {
 	if filters.Contact != "" && errors.Is(err, fail.ErrTokenScope) {
-		return tokenCannot(env, named, "view contacts, so it cannot filter deals by contact", "View ticked on the Contacts row")
+		return tokenCannot(env, named, "view contacts, so it cannot filter deals by contact", "View", "Contacts")
 	}
 	return err
 }

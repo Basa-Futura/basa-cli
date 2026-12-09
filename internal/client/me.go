@@ -43,4 +43,12 @@ type Team struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	Personal bool   `json:"personal"`
+	Disabled bool   `json:"disabled"`
+
+	// Can is what this request can do on the team, as ability names (web PR
+	// 708): the token, the caller's role and overrides, the team's state and
+	// the account's buyer gate together. A write is listed only with its
+	// read. nil means the server sent no `can` (it predates the field), which
+	// is not the same as an empty list, "nothing here".
+	Can []string `json:"can"`
 }

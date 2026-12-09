@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Basa-Futura/basa-cli/internal/client"
-	"github.com/Basa-Futura/basa-cli/internal/config"
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
 
@@ -43,8 +42,9 @@ basa reads the contact just before saving and sends the version it read, so
 an edit never silently overwrites one someone else made in the meantime. If
 that happens, nothing is saved and basa says so; run the edit again.
 
-Editing needs a login that approved editing contacts. Logins from before
-v0.1.13 cannot edit: run basa auth login again.`,
+Editing needs a login with Edit ticked on the Contacts row of the consent
+page, and your role on the team has to allow it. basa says which one is
+missing.`,
 		Example: `  basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --notes "Prefers email." --env staging
   basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --name "Ana Souza" --email ana@example.com
   basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --email ""
@@ -164,7 +164,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 	}
 
 	// /me answers both questions edit needs before writing: which team, and
-	// whether this token may update.
+	// whether this request may edit there.
 	me, err := c.Me(ctx)
 	if err != nil {
 		return err
@@ -172,6 +172,14 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 	team, err := teamFrom(me, deps)
 	if err != nil {
 		return err
+	}
+
+	// A server that sends the team's `can` (web PR 708) has editing, so its
+	// answer comes first and saves the read. It is the team's answer, not the
+	// token's: a token reaches every team, and the role on each decides.
+	allowed, known := teamAllows(team, contactUpdateAbility)
+	if known && !allowed {
+		return teamRefusal(env, envWasNamed(deps), me, team, contactUpdateAbility, "edit contacts", "Edit", "Contacts")
 	}
 
 	version, err := c.ContactVersion(ctx, team.ID, id)
@@ -185,8 +193,10 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 		)
 	}
 
-	if !slices.Contains(me.Token.Abilities, contactUpdateAbility) {
-		return readOnlyToken(env, envWasNamed(deps))
+	// Without `can`, the token is all there is to go on. Checked after the
+	// version, so a server without editing says so rather than "log in".
+	if !known && !slices.Contains(me.Token.Abilities, contactUpdateAbility) {
+		return tokenCannot(env, envWasNamed(deps), "edit contacts", "Edit", "Contacts")
 	}
 
 	if deps.Out.JSON {
@@ -207,31 +217,6 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 	return deps.Out.Data(nil, func(io.Writer) error {
 		return deps.Out.Record(contactRecord(env, team, ct))
 	})
-}
-
-// readOnlyToken is a token without contact.update. Exit 3, "log in", because
-// that is the fix for a stored login: logins from before the server's first
-// write were reduced to read, ones from v0.1.12 hold the retired `update`, and
-// logging in again asks for contact.update. A token in BASA_TOKEN was made by
-// hand, so the fix there is a new one.
-func readOnlyToken(env string, named bool) error {
-	if strings.TrimSpace(os.Getenv(config.EnvVarToken)) != "" {
-		return &fail.Error{
-			Code: fail.CodeAuth,
-			Msg:  "The token in " + config.EnvVarToken + " can only read, so it cannot edit contacts.",
-			Hint: "Create a token with Edit ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.",
-		}
-	}
-
-	login := "basa auth login"
-	if named {
-		login += " --env " + env
-	}
-	return &fail.Error{
-		Code: fail.CodeAuth,
-		Msg:  fmt.Sprintf("Your login to %s can only read, so it cannot edit contacts.", env),
-		Hint: "Log in again and approve editing: " + login,
-	}
 }
 
 // editError words a 412 for someone at a terminal. The server's copy speaks of

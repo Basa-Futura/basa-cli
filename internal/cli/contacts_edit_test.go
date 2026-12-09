@@ -25,6 +25,8 @@ const editedContactBody = `{"data":{"id":"` + anaID + `","name":"Ana Souza","ema
 // PATCH that records what it was sent and answers with patchStatus/patchBody.
 type editServer struct {
 	abilities   string
+	teamFields  string // appended inside the team object, e.g. `,"can":[]`
+	read        bool
 	getETag     string
 	patchStatus int
 	patchBody   string
@@ -44,10 +46,11 @@ func (s *editServer) handler(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/api/v1/me"):
 		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-		  "teams":[{"id":7,"name":"Acme Agency","personal":false}],
+		  "teams":[{"id":7,"name":"Acme Agency","personal":false` + s.teamFields + `}],
 		  "token":{"name":"Basa CLI (paired)","abilities":` + s.abilities + `,"expires_at":null}}}`))
 
 	case strings.Contains(r.URL.Path, "/contacts/") && r.Method == http.MethodGet:
+		s.read = true
 		if s.getETag != "" {
 			w.Header().Set("ETag", s.getETag)
 		}
@@ -335,7 +338,7 @@ func TestContactsEditWithAReadOnlyTokenFromTheEnvironment(t *testing.T) {
 	if code != 3 {
 		t.Errorf("exit %d, want 3", code)
 	}
-	want := "The token in BASA_TOKEN can only read, so it cannot edit contacts.\n" +
+	want := "The token in BASA_TOKEN cannot edit contacts.\n" +
 		"Create a token with Edit ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
@@ -361,8 +364,8 @@ func TestContactsEditWithAReadOnlyLogin(t *testing.T) {
 	if code != 3 {
 		t.Errorf("exit %d, want 3", code)
 	}
-	want := "Your login to local can only read, so it cannot edit contacts.\n" +
-		"Log in again and approve editing: basa auth login --env local\n"
+	want := "Your login to local cannot edit contacts.\n" +
+		"Log in again and tick Edit on the Contacts row: basa auth login --env local\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
@@ -388,8 +391,8 @@ func TestContactsEditRefusesTheRetiredUpdateAbility(t *testing.T) {
 	if code != 3 {
 		t.Errorf("exit %d, want 3", code)
 	}
-	want := "Your login to local can only read, so it cannot edit contacts.\n" +
-		"Log in again and approve editing: basa auth login --env local\n"
+	want := "Your login to local cannot edit contacts.\n" +
+		"Log in again and tick Edit on the Contacts row: basa auth login --env local\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}

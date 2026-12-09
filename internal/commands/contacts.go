@@ -212,7 +212,7 @@ func contactsListError(err error, env string, named bool, filters client.Contact
 	// --project answers from the team's deals, so a token without deal.read
 	// is refused it (web PR 705). The server's words name neither.
 	if filters.Project != "" && errors.Is(err, fail.ErrTokenScope) {
-		return tokenCannot(env, named, "view deals, so it cannot filter contacts by project", "View ticked on the Deals row")
+		return tokenCannot(env, named, "view deals, so it cannot filter contacts by project", "View", "Deals")
 	}
 	if fail.CodeOf(err) != fail.CodeNotFound {
 		return err

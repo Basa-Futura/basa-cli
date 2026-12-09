@@ -5,13 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Basa-Futura/basa-cli/internal/client"
-	"github.com/Basa-Futura/basa-cli/internal/config"
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
 
@@ -43,8 +40,8 @@ Adding is safe to repeat: the team and the person are the key. If they are
 already one of your contacts, basa says so and changes nothing — not the name,
 not the account. To change those, use basa contacts edit.
 
-Adding needs a login that approved adding contacts. Logins from before
-v0.1.13 cannot add: run basa auth login again.`,
+Adding needs a login with Add ticked on the Contacts row of the consent page,
+and your role on the team has to allow it. basa says which one is missing.`,
 		Example: `  basa contacts add --name "Lia Mendes" --email lia@example.com --env staging
   basa contacts add --name "Lia Mendes" --email lia@example.com --platform instagram --handle liamendes`,
 		Args: rejectStrayArgs("contacts add", `contacts add --name "…" --email …`),
@@ -77,21 +74,30 @@ v0.1.13 cannot add: run basa auth login again.`,
 	return cmd
 }
 
-// runContactsAdd sends the add straight away. Unlike edit there is no read
-// before the write, and so nothing to tell a server without adding apart from
-// a login without contact.create before sending. The server's answer does
-// both: a 405 for the server, a 403 with reason missing_ability for the login.
-// Checking /me first would tell an operator on an old server to log in again,
-// which would never help there.
+// runContactsAdd checks the team's `can` when the server sends it (web PR
+// 708), and otherwise sends the add straight away. Without `can` there is
+// nothing to tell a server without adding apart from a login without
+// contact.create before sending, so the server's answer does both: a 405 for
+// the server, a 403 with reason missing_ability for the login. Checking the
+// token's abilities first would tell an operator on an old server to log in
+// again, which would never help there.
 func runContactsAdd(ctx context.Context, deps *Deps, fields client.ContactAdd) error {
 	c, env, err := clientFor(deps)
 	if err != nil {
 		return err
 	}
 
-	team, err := resolveTeam(ctx, deps, c)
+	me, err := c.Me(ctx)
 	if err != nil {
 		return err
+	}
+	team, err := teamFrom(me, deps)
+	if err != nil {
+		return err
+	}
+
+	if allowed, known := teamAllows(team, contactCreateAbility); known && !allowed {
+		return teamRefusal(env, envWasNamed(deps), me, team, contactCreateAbility, "add contacts", "Add", "Contacts")
 	}
 
 	if deps.Out.JSON {
@@ -138,22 +144,7 @@ func addError(err error, env string, named bool) error {
 		)
 
 	case errors.Is(err, fail.ErrMissingAbility):
-		if strings.TrimSpace(os.Getenv(config.EnvVarToken)) != "" {
-			return &fail.Error{
-				Code: fail.CodeAuth,
-				Msg:  "The token in " + config.EnvVarToken + " cannot add contacts.",
-				Hint: "Create a token with Add ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.",
-			}
-		}
-		login := "basa auth login"
-		if named {
-			login += " --env " + env
-		}
-		return &fail.Error{
-			Code: fail.CodeAuth,
-			Msg:  fmt.Sprintf("Your login to %s cannot add contacts.", env),
-			Hint: "Log in again and approve adding contacts: " + login,
-		}
+		return tokenCannot(env, named, "add contacts", "Add", "Contacts")
 	}
 
 	return err

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -40,6 +41,12 @@ func New(env, baseURL, token string, envNamed bool) *Client {
 		http:     &http.Client{Timeout: 30 * time.Second},
 	}
 }
+
+// maxReplyBytes is the most of one reply the CLI reads. It was 1 MiB, which a
+// valid page of contacts with long notes can pass, and the cut reply then
+// failed to decode. The cap is there so a broken server cannot exhaust memory,
+// not to bound real answers.
+const maxReplyBytes = 16 << 20
 
 // PageMeta is the paginator metadata every listing answers with.
 type PageMeta struct {
@@ -111,12 +118,22 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, heade
 	}
 	defer resp.Body.Close()
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	// One byte past the cap, so a reply that fills it exactly is told apart
+	// from one that would overflow it.
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes+1))
 	if err != nil {
 		// A reply that is complete JSON but shorter than declared is a dropped
 		// connection, not an answer. Decoding what did arrive would report the
 		// first part of a result as the whole of one.
 		return nil, fail.Wrap(fail.CodeUsage, "The connection was cut off before the server finished its reply — try again.", err)
+	}
+	if len(raw) > maxReplyBytes {
+		// Cut here, the reply would fail to decode and read as the server's
+		// fault. It is a size the CLI chose not to hold, so it says so.
+		return nil, fail.UsageHint(
+			fmt.Sprintf("The %s environment's reply was larger than %d MiB, so basa stopped reading it.", c.env, maxReplyBytes>>20),
+			"Ask for less at a time (a smaller --limit, or a filter), or report it with the command you ran.",
+		)
 	}
 
 	if err := c.statusError(resp.StatusCode, resp.Header, raw); err != nil {
