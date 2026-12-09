@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -119,14 +120,14 @@ func runContactsList(ctx context.Context, deps *Deps, filters client.ContactFilt
 	if deps.Out.JSON {
 		raw, err := c.ContactsRaw(ctx, team.ID, filters)
 		if err != nil {
-			return contactsListError(err, env)
+			return contactsListError(err, env, envWasNamed(deps), filters)
 		}
 		return deps.Out.Data(raw, nil)
 	}
 
 	page, err := c.Contacts(ctx, team.ID, filters)
 	if err != nil {
-		return contactsListError(err, env)
+		return contactsListError(err, env, envWasNamed(deps), filters)
 	}
 
 	// Which system, which team, and which slice. The project filter is named
@@ -207,7 +208,12 @@ func runContactsList(ctx context.Context, deps *Deps, filters client.ContactFilt
 // "That does not exist, or you cannot see it" would send the operator looking
 // for a mistake they did not make. A 404 from `show` is left alone; there it
 // means what it says.
-func contactsListError(err error, env string) error {
+func contactsListError(err error, env string, named bool, filters client.ContactFilters) error {
+	// --project answers from the team's deals, so a token without deal.read
+	// is refused it (web PR 705). The server's words name neither.
+	if filters.Project != "" && errors.Is(err, fail.ErrTokenScope) {
+		return tokenCannot(env, named, "view deals, so it cannot filter contacts by project", "View ticked on the Deals row")
+	}
 	if fail.CodeOf(err) != fail.CodeNotFound {
 		return err
 	}

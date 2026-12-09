@@ -95,7 +95,7 @@ func runMe(ctx context.Context, deps *Deps) error {
 			{Key: "User ID", Value: strconv.FormatInt(me.ID, 10)},
 			{Key: "Teams", Value: strings.Join(teams, ", ")},
 			{Key: "Token", Value: me.Token.Name},
-			{Key: "Can", Value: strings.Join(me.Token.Abilities, ", ")},
+			{Key: "Can", Value: abilitiesPhrase(me.Token.Abilities)},
 			{Key: "Expires", Value: expires},
 		}})
 	})

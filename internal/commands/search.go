@@ -138,6 +138,10 @@ func runSearch(ctx context.Context, deps *Deps, filters client.SearchFilters) er
 	}
 	deps.Out.Notice("%s · %q · %s", env, filters.Term, teamsPhrase(searched))
 
+	if skipped := unsearchedTypes(filters.Types, page.Meta.Counts); skipped != "" {
+		deps.Out.Notice("%s were not searched: this token cannot view them.", skipped)
+	}
+
 	if len(page.Meta.Teams) == 0 {
 		deps.Out.Notice("No team was searched: those teams are disabled, or you cannot list these types in them.")
 		return nil
@@ -310,6 +314,35 @@ func teamsPhrase(names []string) string {
 		return strings.Join(names, ", ")
 	default:
 		return fmt.Sprintf("%d teams", len(names))
+	}
+}
+
+// unsearchedTypes is "Deals and contracts", the requested types the server
+// left out of meta.counts, or "" when it counted every one. Since web PR 705
+// the server searches only the types the token can read and drops the rest
+// without refusing; a type it did search is counted, even at zero. A nil
+// Counts is a server that sent none, so it supports no claim either way.
+func unsearchedTypes(requested []string, counts map[string]int) string {
+	if counts == nil {
+		return ""
+	}
+
+	var missing []string
+	seen := map[string]bool{}
+	for _, t := range requested {
+		if _, counted := counts[t]; !counted && !seen[t] {
+			seen[t] = true
+			missing = append(missing, nounCount(2, t))
+		}
+	}
+
+	switch len(missing) {
+	case 0:
+		return ""
+	case 1:
+		return capitalize(missing[0])
+	default:
+		return capitalize(strings.Join(missing[:len(missing)-1], ", ") + " and " + missing[len(missing)-1])
 	}
 }
 

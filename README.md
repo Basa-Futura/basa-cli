@@ -366,8 +366,8 @@ contacts, `basa` prints them as they are, says nothing was changed, and exits `0
 not applied; use `basa contacts edit` for that.
 
 **It needs a login that approved adding contacts.** A login from before v0.1.13 cannot add, and `add`
-exits `3` asking you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Add contacts**
-ticked when it is created under API Tokens. Contacts cannot be removed from the CLI yet.
+exits `3` asking you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Add** ticked on
+the **Contacts** row when it is created under API Tokens. Contacts cannot be removed from the CLI yet.
 
 #### Editing a contact
 
@@ -399,8 +399,8 @@ exits `1`: look with `basa contacts show <id>`, then run the edit again.
 
 **It needs a login that approved editing contacts.** A login from before v0.1.13 cannot edit (Basa
 replaced the general "update" permission with one per kind of record), and `edit` exits `3` asking
-you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Edit contacts** ticked when it is
-created under API Tokens. Socials and tags are not editable here yet.
+you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Edit** ticked on the **Contacts** row
+when it is created under API Tokens. Socials and tags are not editable here yet.
 
 ### Notifications
 
@@ -436,6 +436,11 @@ deal, contract or project id, so there is nothing here to paste into `basa deals
 sentence and look the deal up by name with [`basa search`](#search). This is a known gap rather than an oversight — linking a
 notification back to its subject is a disclosure decision, because a notification outlives your
 access to what it is about.
+
+**A message can be hidden from a narrower token.** A notification about a deal, contract or project
+your token cannot view comes without its message, and the table says `hidden from this token`. Only a
+`BASA_TOKEN` made without those boxes ticked meets this; see
+[narrower tokens](#environment-variables).
 
 **A `READ` column appears only when a page holds both** read and unread rows. Under the default
 filter every row is unread, so the column would repeat itself on every line.
@@ -481,8 +486,12 @@ is the command to open the first result, ready to copy.
 **Its own rate limit.** Search allows 30 a minute, on top of the 60 every request shares. If the server
 times a search out, `basa` says to try again rather than to report it.
 
+**It searches only what your token can view.** A token that cannot view deals, say, is not refused:
+deals are left out, and `basa` says so above the results rather than let "Nothing matched" suggest
+they were searched.
+
 `--json` returns the server's payload untouched: `meta.counts` per type and `meta.teams`, the team ids
-that were actually searched.
+that were actually searched. A type missing from `meta.counts` was not searched.
 
 ### A note on ids
 
@@ -592,6 +601,12 @@ never logged.
 | `BASA_NO_KEYRING` | Set to anything to force file storage instead of the keychain |
 | `BASA_NO_UPDATE_CHECK` | Set to anything to stop basa checking for new releases |
 | `XDG_CONFIG_HOME` | Move the config directory off `~/.config` |
+
+**A `BASA_TOKEN` can be narrower than a login.** On Basa's **API Tokens** screen each kind of data
+(contacts, deals, projects, contracts, notifications) has its own **View**, **Add** and **Edit**
+boxes, so a token can view contacts and nothing else. `basa auth login` always asks for every View.
+When a narrower token is refused, `basa` names the box it needs and exits `3`. Two filters need a
+second View: `contacts list --project` reads deals, and `deals list --contact` reads contacts.
 
 ---
 

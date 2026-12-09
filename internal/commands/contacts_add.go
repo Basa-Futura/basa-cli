@@ -142,7 +142,7 @@ func addError(err error, env string, named bool) error {
 			return &fail.Error{
 				Code: fail.CodeAuth,
 				Msg:  "The token in " + config.EnvVarToken + " cannot add contacts.",
-				Hint: "Create a token with Add contacts ticked in Basa under settings, then API Tokens, and use that instead.",
+				Hint: "Create a token with Add ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.",
 			}
 		}
 		login := "basa auth login"

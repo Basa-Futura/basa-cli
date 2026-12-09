@@ -219,7 +219,7 @@ func readOnlyToken(env string, named bool) error {
 		return &fail.Error{
 			Code: fail.CodeAuth,
 			Msg:  "The token in " + config.EnvVarToken + " can only read, so it cannot edit contacts.",
-			Hint: "Create a token with Edit contacts ticked in Basa under settings, then API Tokens, and use that instead.",
+			Hint: "Create a token with Edit ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.",
 		}
 	}
 

@@ -224,7 +224,7 @@ func TestContactsAddWithATokenFromTheEnvironmentThatCannotAdd(t *testing.T) {
 		t.Errorf("exit %d, want 3", code)
 	}
 	want := "The token in BASA_TOKEN cannot add contacts.\n" +
-		"Create a token with Add contacts ticked in Basa under settings, then API Tokens, and use that instead.\n"
+		"Create a token with Add ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}

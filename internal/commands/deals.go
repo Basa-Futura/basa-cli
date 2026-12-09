@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -98,7 +99,7 @@ func runDealsList(ctx context.Context, deps *Deps, filters client.DealFilters, a
 		}
 		raw, err := fetch(ctx, team.ID, filters)
 		if err != nil {
-			return err
+			return dealsListError(err, env, envWasNamed(deps), filters)
 		}
 		return deps.Out.Data(raw, nil)
 	}
@@ -109,7 +110,7 @@ func runDealsList(ctx context.Context, deps *Deps, filters client.DealFilters, a
 	}
 	page, err := fetch(ctx, team.ID, filters)
 	if err != nil {
-		return err
+		return dealsListError(err, env, envWasNamed(deps), filters)
 	}
 
 	// The operator should always know which system and which team they are
@@ -388,6 +389,16 @@ func runDealsShow(ctx context.Context, deps *Deps, id string) error {
 //
 // Without this, `basa deals list <id>` listed everything and exited 0, which
 // reads as "that id matched all of these".
+// dealsListError words the refusal of --contact to a token without
+// contact.read, which the filter needs (web PR 705); anything else is as the
+// server said it. Refused by role instead, the server's words stand.
+func dealsListError(err error, env string, named bool, filters client.DealFilters) error {
+	if filters.Contact != "" && errors.Is(err, fail.ErrTokenScope) {
+		return tokenCannot(env, named, "view contacts, so it cannot filter deals by contact", "View ticked on the Contacts row")
+	}
+	return err
+}
+
 func rejectStrayArgs(command, instead string) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
 		if len(args) == 0 {

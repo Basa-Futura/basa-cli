@@ -232,7 +232,9 @@ func refuseArgsWithoutEchoing() cobra.PositionalArgs {
 //
 // The scope names the abilities the CLI's shipped commands need, and no more:
 // read for everything, contact.update for `contacts edit`, contact.create for
-// `contacts add`. Write abilities are
+// `contacts add`. `read` is deliberately not the five per-resource reads
+// (web PR 705): the server grants it as all of them, keeps it on the token,
+// and its docs name CLI pairing as what `read` is for. Write abilities are
 // per resource (web PR 691 replaced the coarse `update`), and each is granted
 // only when a client asks for it by name; a pairing with no scope gets read.
 // The server intersects the request with what it honours, so a server that

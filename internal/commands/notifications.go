@@ -25,6 +25,11 @@ import (
 // makes this tight and it has to stay — it is the argument `show` takes.
 const messageWidth = 56
 
+// withheldMessage stands in for a message the server sent as null, which since
+// web PR 705 means it names a record the token cannot read. The table says it
+// shorter, in the column's own lower case: "hidden from this token".
+const withheldMessage = "Hidden: it names a deal, contract or project this token cannot view."
+
 // NewNotificationsCmd builds the `basa notifications` group.
 func NewNotificationsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
@@ -44,7 +49,11 @@ personally, so unlike every other listing here there is no team to choose and
 The feed says what happened, not what it happened to: the API publishes the
 message text and no deal, contract or project id, so there is nothing to pass
 to basa deals show. Read the sentence and search for the deal by name:
-basa search <name>.`,
+basa search <name>.
+
+A token that cannot view deals, contracts or projects (one made on the API
+Tokens screen without those ticked) gets no message for a notification about
+one: it shows as hidden.`,
 		Example: `  basa notifications list
   basa notifications list --read all
   basa notifications list --read all --limit 50 --sort-order asc
@@ -145,7 +154,7 @@ func runNotificationsList(ctx context.Context, deps *Deps, filters client.Notifi
 			n.ID,
 			shortDate(n.CreatedAt),
 			derefOr(n.Type, "—"),
-			truncate(derefOr(n.Message, "—"), messageWidth),
+			truncate(derefOr(n.Message, "hidden from this token"), messageWidth),
 		}
 		if mixedRead {
 			row = append(row, yesNo(n.Read))
@@ -206,8 +215,11 @@ func runNotificationsShow(ctx context.Context, deps *Deps, id string) error {
 			{Key: "Environment", Value: env},
 			{Key: "Notification", Value: n.ID},
 			{Key: "Type", Value: derefOr(n.Type, "—")},
-			// Untruncated: this is the whole reason to show one.
-			{Key: "Message", Value: derefOr(n.Message, "—")},
+			// Untruncated: this is the whole reason to show one. Every
+			// notification has a message, so a null one was held back: the
+			// row names a deal, contract or project the token cannot read
+			// (web PR 705), which "—", "not sent", would hide.
+			{Key: "Message", Value: derefOr(n.Message, withheldMessage)},
 			{Key: "Read", Value: yesNo(n.Read)},
 			// Only meaningful when it is read, and "—" beside Read: no would
 			// read as data the server failed to send rather than as nothing to
