@@ -70,11 +70,12 @@ It prints a link to an approval page in Basa and opens it for you. Approve there
 the token and shows it **once**, with a copy button. Copy it, come back to the terminal, and paste it
 at the prompt.
 
-The token can read the same things you can already see in Basa, and add and edit your team's
-contacts where you could do that there, and nothing else. The approval page lists all three, so there
-is nothing to pick and nothing to get wrong. A login made before v0.1.13 cannot add or edit; run
-`basa auth login` again to approve them. If you lose the token, run the
-command again — a fresh one costs nothing, and the old one dies on its own.
+On the approval page you choose what the token may do: a grid of kinds of data (contacts, deals,
+projects, contracts, notifications) against **View**, **Add** and **Edit**, starting with nothing
+ticked. Tick what you will use `basa` for. The token can never do more than you can in Basa: your
+role on each team still decides, and `basa me` shows what each team allows. If a command needs a box
+you left unticked, `basa` names it. To change your choice, or if you lose the token, run the command
+again — a fresh one costs nothing, and the old one dies on its own.
 
 It is not echoed when you paste it, and it is never accepted as a command argument — that would
 leave it sitting in your shell history.
@@ -116,7 +117,7 @@ Run `basa` on its own at any time to see the available commands.
 | `basa search <term>` | Where is that project, deal or contract, by name |
 | `basa notifications list` | What is new for me |
 | `basa notifications show <id>` | The full text of one notification |
-| `basa me` | Who am I, what teams can I see, when does my token expire |
+| `basa me` | Who am I, what can I do on each team, when does my token expire |
 | `basa auth login` | Store a token for an environment |
 | `basa auth status` | Same as `me`, phrased as a health check |
 | `basa auth logout` | Remove the stored token from this machine |
@@ -365,9 +366,10 @@ Name         Lia Mendes
 contacts, `basa` prints them as they are, says nothing was changed, and exits `0`. What you typed is
 not applied; use `basa contacts edit` for that.
 
-**It needs a login that approved adding contacts.** A login from before v0.1.13 cannot add, and `add`
-exits `3` asking you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Add contacts**
-ticked when it is created under API Tokens. Contacts cannot be removed from the CLI yet.
+**It needs Add ticked, and a role that allows it.** Tick **Add** on the **Contacts** row when you log
+in (or, for `BASA_TOKEN`, when you create the token under API Tokens); without it, `add` says so and
+exits `3`. If your role on the team does not allow adding, `add` names the team and exits `4`, and
+sends nothing. Contacts cannot be removed from the CLI yet.
 
 #### Editing a contact
 
@@ -397,10 +399,10 @@ What it prints is the contact as `show` will show it from now on.
 the version it read. If someone changed the contact in between, nothing is saved, `basa` says so and
 exits `1`: look with `basa contacts show <id>`, then run the edit again.
 
-**It needs a login that approved editing contacts.** A login from before v0.1.13 cannot edit (Basa
-replaced the general "update" permission with one per kind of record), and `edit` exits `3` asking
-you to run `basa auth login` again. A token in `BASA_TOKEN` needs **Edit contacts** ticked when it is
-created under API Tokens. Socials and tags are not editable here yet.
+**It needs Edit ticked, and a role that allows it.** Tick **Edit** on the **Contacts** row when you log
+in (or, for `BASA_TOKEN`, when you create the token under API Tokens); without it, `edit` says so and
+exits `3`. If your role on the team does not allow editing, or the team is disabled, `edit` names the
+team and exits `4`, and sends nothing. Socials and tags are not editable here yet.
 
 ### Notifications
 
@@ -436,6 +438,10 @@ deal, contract or project id, so there is nothing here to paste into `basa deals
 sentence and look the deal up by name with [`basa search`](#search). This is a known gap rather than an oversight — linking a
 notification back to its subject is a disclosure decision, because a notification outlives your
 access to what it is about.
+
+**A message can be hidden from a narrower token.** A notification about a deal, contract or project
+your token cannot view comes without its message, and the table says `hidden from this token`. A login or token
+without those boxes ticked meets this; see [what a token can view](#environment-variables).
 
 **A `READ` column appears only when a page holds both** read and unread rows. Under the default
 filter every row is unread, so the column would repeat itself on every line.
@@ -481,8 +487,12 @@ is the command to open the first result, ready to copy.
 **Its own rate limit.** Search allows 30 a minute, on top of the 60 every request shares. If the server
 times a search out, `basa` says to try again rather than to report it.
 
+**It searches only what your token can view.** A token that cannot view deals, say, is not refused:
+deals are left out, and `basa` says so above the results rather than let "Nothing matched" suggest
+they were searched.
+
 `--json` returns the server's payload untouched: `meta.counts` per type and `meta.teams`, the team ids
-that were actually searched.
+that were actually searched. A type missing from `meta.counts` was not searched.
 
 ### A note on ids
 
@@ -508,6 +518,12 @@ basa deals list -e staging --json | jq -r '.data[].counterparty.name'
 
 **Only the table or the JSON goes to stdout.** Every message, warning, and error goes to stderr — so
 a pipeline keeps working even when a command fails, and the JSON stays parseable either way.
+
+**Script against `--json`, not the table.** The table is worded for people and changes when the
+server says more. For example, `basa me` once listed every team on one `Teams` line with a `Can` line
+for the token. Against a server that reports what each team allows, it now gives each team its own
+line with what it allows, and the token's line is `Token can`. `--json` is the server's own payload
+and did not change.
 
 ## Exit codes
 
@@ -592,6 +608,13 @@ never logged.
 | `BASA_NO_KEYRING` | Set to anything to force file storage instead of the keychain |
 | `BASA_NO_UPDATE_CHECK` | Set to anything to stop basa checking for new releases |
 | `XDG_CONFIG_HOME` | Move the config directory off `~/.config` |
+
+**A token can view only some kinds of data.** The login page and Basa's **API Tokens** screen give
+each kind of data (contacts, deals, projects, contracts, notifications) its own **View**, **Add** and
+**Edit** boxes, starting with nothing ticked, so a token can view contacts and nothing else. When a
+command needs a box that was not ticked, `basa` names it and exits `3`: log in again, or make a new
+`BASA_TOKEN`, with it ticked. Two filters need a second View: `contacts list --project` reads deals,
+and `deals list --contact` reads contacts.
 
 ---
 

@@ -44,8 +44,11 @@ You approve this CLI in your browser, and that is what mints the token. basa
 prints the approval URL, and opens it for you when you are at a terminal. The
 screen shows the token once, with a copy button.
 
-The screen decides what the token may do — reading, the same things you can
-already see in Basa — so there is nothing to pick and nothing to get wrong.
+You choose there what the token may do: a grid of kinds of data (contacts,
+deals, projects, contracts, notifications) by View, Add and Edit, starting
+with nothing ticked. Tick what you will use basa for. It can never do more
+than your role on a team allows, and basa says when a command needs a box
+you left unticked.
 
 The token is never passed as an argument — it would land in your shell
 history. Paste it at the prompt, or pipe it in.`,
@@ -230,17 +233,17 @@ func refuseArgsWithoutEchoing() cobra.PositionalArgs {
 // the path: the config stores only the base URL, and a token minted under the
 // old name keeps working, because the API it is used against did not move.
 //
-// The scope names the abilities the CLI's shipped commands need, and no more:
-// read for everything, contact.update for `contacts edit`, contact.create for
-// `contacts add`. Write abilities are
-// per resource (web PR 691 replaced the coarse `update`), and each is granted
-// only when a client asks for it by name; a pairing with no scope gets read.
-// The server intersects the request with what it honours, so a server that
-// does not know an ability grants the rest, and the consent screen lists what
-// will be granted. A new write command adds its ability here.
+// The scope does not decide the grant on a current server. Since per-resource
+// reads (web PR 705, "R1") the consent page shows a grid with nothing ticked,
+// and the token gets what the person ticks there, plus the reads those writes
+// need; the server accepts `scope` and ignores it. It is still sent for a
+// server from before R1, which granted exactly what it named (intersected
+// with what that server knew): read, contact.update for `contacts edit` and
+// contact.create for `contacts add`. Once every environment runs R1 it can
+// go, and a new command no longer needs to add anything here.
 //
-// "+" is the query-string form of the space between the two, which the server
-// splits on.
+// "+" is the query-string form of the spaces between them, which a server
+// from before R1 splits on.
 func pairURL(baseURL string) string {
 	return strings.TrimRight(baseURL, "/") + "/auth/authorize?" + pairScope.Encode()
 }

@@ -237,6 +237,11 @@ func StaleVersion(msg, hint string) *Error {
 // or token, which the command that sent the request can name.
 var ErrMissingAbility = errors.New("missing ability")
 
+// ErrTokenScope is the cause of a 403 whose reason is denied.token-scope: a
+// policy refused the request because of what the token was granted, such as a
+// filter that reads another kind of record the token cannot read.
+var ErrTokenScope = errors.New("token scope")
+
 // ErrNotOffered is the cause of a 405: the server routes the path but not the
 // method, which for a write means a server from before that write.
 var ErrNotOffered = errors.New("not offered")

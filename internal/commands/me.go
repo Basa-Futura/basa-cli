@@ -80,25 +80,71 @@ func runMe(ctx context.Context, deps *Deps) error {
 			expires = *me.Token.ExpiresAt
 		}
 
-		teams := make([]string, 0, len(me.Teams))
-		for _, t := range me.Teams {
-			teams = append(teams, fmt.Sprintf("%s (%d)", t.Name, t.ID))
-		}
-		if len(teams) == 0 {
-			teams = append(teams, "none")
-		}
-
-		return deps.Out.Record(output.Record{Fields: []output.Field{
+		fields := []output.Field{
 			{Key: "Environment", Value: env},
 			{Key: "Name", Value: me.Name},
 			{Key: "Email", Value: me.Email},
 			{Key: "User ID", Value: strconv.FormatInt(me.ID, 10)},
-			{Key: "Teams", Value: strings.Join(teams, ", ")},
-			{Key: "Token", Value: me.Token.Name},
-			{Key: "Can", Value: strings.Join(me.Token.Abilities, ", ")},
-			{Key: "Expires", Value: expires},
-		}})
+		}
+		fields = append(fields, teamFields(me.Teams)...)
+		fields = append(fields,
+			output.Field{Key: "Token", Value: me.Token.Name},
+			output.Field{Key: "Token can", Value: abilitiesPhrase(me.Token.Abilities)},
+			output.Field{Key: "Expires", Value: expires},
+		)
+
+		return deps.Out.Record(output.Record{Fields: fields})
 	})
+}
+
+// teamFields is the Teams part of `me`. When the server says what each team
+// allows (`can`, web PR 708), each team gets its own line with it, since a
+// token reaches every team and the role on each decides. The lines after the
+// first have no key, so they align under it. A server without `can` keeps the
+// teams on one line: it has nothing per team to say.
+func teamFields(teams []client.Team) []output.Field {
+	if len(teams) == 0 {
+		return []output.Field{{Key: "Teams", Value: "none"}}
+	}
+
+	perTeam := false
+	for _, t := range teams {
+		if t.Can != nil {
+			perTeam = true
+			break
+		}
+	}
+
+	if !perTeam {
+		names := make([]string, 0, len(teams))
+		for _, t := range teams {
+			names = append(names, fmt.Sprintf("%s (%d)", t.Name, t.ID))
+		}
+		return []output.Field{{Key: "Teams", Value: strings.Join(names, ", ")}}
+	}
+
+	fields := make([]output.Field, 0, len(teams))
+	for i, t := range teams {
+		can := strings.Join(t.Can, ", ")
+		switch {
+		case t.Can == nil:
+			// Sent for another team but not this one, or not as a list: not
+			// known, which is not "nothing".
+			can = "not reported"
+		case len(t.Can) > 0:
+		case t.Disabled:
+			can = "nothing: the team is disabled"
+		default:
+			can = "nothing"
+		}
+
+		key := ""
+		if i == 0 {
+			key = "Teams"
+		}
+		fields = append(fields, output.Field{Key: key, Value: fmt.Sprintf("%s (%d) · %s", t.Name, t.ID, can)})
+	}
+	return fields
 }
 
 // clientFor resolves the environment and its stored token into a client.

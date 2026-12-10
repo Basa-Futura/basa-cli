@@ -27,6 +27,7 @@ const addedContactBody = `{"data":{"id":"` + newID + `","name":"Lia Mendes","ema
 type addServer struct {
 	status int
 	body   string
+	me     string // /me's body; meWith("Acme Agency") when empty
 
 	posted      bool
 	path        string
@@ -40,7 +41,11 @@ func (s *addServer) handler(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/api/v1/me"):
-		_, _ = w.Write([]byte(meWith("Acme Agency")))
+		me := s.me
+		if me == "" {
+			me = meWith("Acme Agency")
+		}
+		_, _ = w.Write([]byte(me))
 
 	case strings.HasSuffix(r.URL.Path, "/contacts") && r.Method == http.MethodPost:
 		raw, _ := io.ReadAll(r.Body)
@@ -207,7 +212,7 @@ func TestContactsAddWithALoginThatCannotAdd(t *testing.T) {
 		t.Errorf("exit %d, want 3", code)
 	}
 	want := "Your login to local cannot add contacts.\n" +
-		"Log in again and approve adding contacts: basa auth login --env local\n"
+		"Log in again and tick Add on the Contacts row: basa auth login --env local\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
@@ -224,7 +229,7 @@ func TestContactsAddWithATokenFromTheEnvironmentThatCannotAdd(t *testing.T) {
 		t.Errorf("exit %d, want 3", code)
 	}
 	want := "The token in BASA_TOKEN cannot add contacts.\n" +
-		"Create a token with Add contacts ticked in Basa under settings, then API Tokens, and use that instead.\n"
+		"Create a token with Add ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}

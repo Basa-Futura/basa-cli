@@ -37,8 +37,14 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 		// The token lacks the endpoint's ability (web PR 691 gave this 403 a
 		// reason). Its fix is a new token, not an administrator, so a command
 		// that can say which login to redo tells it apart with errors.Is.
-		if apiReason(body) == "missing_ability" {
+		switch apiReason(body) {
+		case "missing_ability":
 			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrMissingAbility)
+		case "denied.token-scope":
+			// A policy refused what the token was granted, not the caller's
+			// role: a filter that answers from another kind of record the
+			// token cannot read (web PR 705). Only the command knows which.
+			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTokenScope)
 		}
 		return fail.Forbidden(msg, hint)
 

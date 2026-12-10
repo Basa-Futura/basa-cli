@@ -43,4 +43,39 @@ type Team struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	Personal bool   `json:"personal"`
+	Disabled bool   `json:"disabled"`
+
+	// Can is what this request can do on the team, as ability names (web PR
+	// 708): the token, the caller's role and overrides, the team's state and
+	// the account's buyer gate together. A write is listed only with its
+	// read. nil means the server sent no `can` (it predates the field), which
+	// is not the same as an empty list, "nothing here".
+	Can Abilities `json:"can"`
+}
+
+// Abilities is a list of ability names read leniently, as the iOS app reads
+// `can` (basa-app-ios #49). It is an open set the CLI only consults, so a
+// malformed one must not fail the whole of /me, and with it every command
+// that needs a team: a value that is not a list reads as nil, "not sent",
+// and entries that are not strings are dropped. A list stays non-nil even
+// when nothing in it survives, so [] keeps meaning "nothing here".
+type Abilities []string
+
+func (a *Abilities) UnmarshalJSON(raw []byte) error {
+	var items []json.RawMessage
+	// null, or anything that is not a list, is "not sent", not an error.
+	if json.Unmarshal(raw, &items) != nil || items == nil {
+		*a = nil
+		return nil
+	}
+
+	names := make(Abilities, 0, len(items))
+	for _, item := range items {
+		var name string
+		if json.Unmarshal(item, &name) == nil {
+			names = append(names, name)
+		}
+	}
+	*a = names
+	return nil
 }
