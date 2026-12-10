@@ -202,7 +202,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 	if deps.Out.JSON {
 		raw, err := c.UpdateContactRaw(ctx, team.ID, id, version, fields)
 		if err != nil {
-			return editError(err, id)
+			return editError(err, env, envWasNamed(deps), id)
 		}
 		deps.Out.Notice("Saved.")
 		return deps.Out.Data(raw, nil)
@@ -210,7 +210,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 
 	ct, err := c.UpdateContact(ctx, team.ID, id, version, fields)
 	if err != nil {
-		return editError(err, id)
+		return editError(err, env, envWasNamed(deps), id)
 	}
 
 	deps.Out.Notice("Saved.")
@@ -223,7 +223,15 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 // ETags and If-Match, which is right for an API client and meaningless here.
 // The server answers 200 when the edit is already in place, so a 412 can only
 // be someone else's change landing between basa's read and its write.
-func editError(err error, id string) error {
+//
+// A 403 for the token (missing_ability from the route, denied.token-scope
+// from the policy) gets the same words as the check before the write: one
+// can still arrive when the server sends no `can` and the token's abilities
+// say yes, as with a token from before the write abilities were split.
+func editError(err error, env string, named bool, id string) error {
+	if errors.Is(err, fail.ErrMissingAbility) || errors.Is(err, fail.ErrTokenScope) {
+		return tokenCannot(env, named, "edit contacts", "Edit", "Contacts")
+	}
 	if !errors.Is(err, fail.ErrStaleVersion) {
 		return err
 	}

@@ -244,3 +244,117 @@ func TestAReplyOverTheCapSaysItIsTooLarge(t *testing.T) {
 		t.Errorf("stderr = %.400q, want %q", stderr, want)
 	}
 }
+
+// --- review follow-ups -----------------------------------------------------
+
+// `can` is an open set the CLI reads, not one it should fail on: a value that
+// is not a list counts as not sent, and entries that are not strings are
+// dropped, as the iOS app does (basa-app-ios #49). Strict, either one failed
+// the whole of /me, and with it me, contacts edit and contacts add.
+func TestMeToleratesACanItCannotRead(t *testing.T) {
+	h := newHarness(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+		  "teams":[
+		    {"id":7,"name":"Acme Agency","personal":false,"can":null},
+		    {"id":8,"name":"Northwind","personal":false,"can":"contact.read"},
+		    {"id":9,"name":"Old Co","personal":false,"can":["contact.read",5,{}]}],
+		  "token":{"name":"basa-cli","abilities":["contact.read"],"expires_at":null}}}`))
+	})
+	t.Setenv(config.EnvVarToken, "42|token")
+
+	stdout, stderr, code := h.run("me", "--env", "local")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	want := "" +
+		"Teams        Acme Agency (7) · not reported\n" +
+		"             Northwind (8) · not reported\n" +
+		"             Old Co (9) · contact.read\n"
+	if !strings.Contains(stdout, want) {
+		t.Errorf("stdout:\n%s\nwant it to contain:\n%s", stdout, want)
+	}
+}
+
+// A team the server sent no `can` for is not known to allow nothing.
+func TestMeSaysNotReportedForATeamWithoutCan(t *testing.T) {
+	h := newHarness(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+		  "teams":[
+		    {"id":7,"name":"Acme Agency","personal":false,"can":["contact.read"]},
+		    {"id":8,"name":"Northwind","personal":false}],
+		  "token":{"name":"basa-cli","abilities":["contact.read"],"expires_at":null}}}`))
+	})
+	t.Setenv(config.EnvVarToken, "42|token")
+
+	stdout, stderr, code := h.run("me", "--env", "local")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	if want := "             Northwind (8) · not reported\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout:\n%s\nwant the line:\n%s", stdout, want)
+	}
+}
+
+// `can` is [] on a team that is not disabled, and the token lacks the write
+// too. A seller-only or locked-out account looks like this on every team, so
+// "log in again" alone would not help: the access comes first, then the token.
+func TestContactsEditWhenNeitherTheTeamNorTheTokenAllowsIt(t *testing.T) {
+	h, s := editHarness(t)
+	s.abilities = `["contact.read"]`
+	s.teamFields = `,"disabled":false,"can":[]`
+
+	_, stderr, code := h.run("contacts", "edit", anaID, "--notes", "Call Tuesday.", "--env", "local")
+
+	if code != 4 {
+		t.Errorf("exit %d, want 4", code)
+	}
+	want := "Your access on Acme Agency does not let you edit contacts.\n" +
+		"Ask an admin of Acme Agency if you need to.\n" +
+		"The token in BASA_TOKEN cannot edit contacts either. Create a token with Edit ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	if s.patched {
+		t.Error("sent a PATCH, want none")
+	}
+}
+
+// The server's policy check refuses a capability the token lacks with
+// reason denied.token-scope; for a write it means the same as missing_ability.
+func TestContactsEditRefusedForTheTokenByTheServer(t *testing.T) {
+	h, s := editHarness(t)
+	s.patchStatus = http.StatusForbidden
+	s.patchBody = tokenScopeBody
+
+	_, stderr, code := h.run("contacts", "edit", anaID, "--notes", "Call Tuesday.", "--env", "local")
+
+	if code != 3 {
+		t.Errorf("exit %d, want 3", code)
+	}
+	want := "The token in BASA_TOKEN cannot edit contacts.\n" +
+		"Create a token with Edit ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+func TestContactsAddRefusedForTheTokenByTheServer(t *testing.T) {
+	h, s := addHarness(t)
+	s.status = http.StatusForbidden
+	s.body = tokenScopeBody
+
+	_, stderr, code := h.run("contacts", "add", "--name", "Lia Mendes", "--email", "lia@example.com", "--env", "local")
+
+	if code != 3 {
+		t.Errorf("exit %d, want 3", code)
+	}
+	want := "The token in BASA_TOKEN cannot add contacts.\n" +
+		"Create a token with Add ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}

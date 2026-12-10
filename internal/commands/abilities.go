@@ -55,23 +55,28 @@ func tokenFromEnv() bool {
 // "Contacts"), View, Add and Edit across the top (box: "Edit"). The consent
 // page starts with nothing ticked.
 func tokenCannot(env string, named bool, cannot, box, row string) error {
+	who, fix := tokenFix(env, named, box, row)
+	return &fail.Error{
+		Code: fail.CodeAuth,
+		Msg:  who + " cannot " + cannot + ".",
+		Hint: fix,
+	}
+}
+
+// tokenFix names the token in use ("Your login to staging", "The token in
+// BASA_TOKEN") and how to get one with box ticked on row.
+func tokenFix(env string, named bool, box, row string) (who, fix string) {
 	if tokenFromEnv() {
-		return &fail.Error{
-			Code: fail.CodeAuth,
-			Msg:  "The token in " + config.EnvVarToken + " cannot " + cannot + ".",
-			Hint: "Create a token with " + box + " ticked on the " + row + " row in Basa under settings, then API Tokens, and use that instead.",
-		}
+		return "The token in " + config.EnvVarToken,
+			"Create a token with " + box + " ticked on the " + row + " row in Basa under settings, then API Tokens, and use that instead."
 	}
 
 	login := "basa auth login"
 	if named {
 		login += " --env " + env
 	}
-	return &fail.Error{
-		Code: fail.CodeAuth,
-		Msg:  fmt.Sprintf("Your login to %s cannot %s.", env, cannot),
-		Hint: "Log in again and tick " + box + " on the " + row + " row: " + login,
-	}
+	return fmt.Sprintf("Your login to %s", env),
+		"Log in again and tick " + box + " on the " + row + " row: " + login
 }
 
 // teamAllows reports whether the team's `can` lists ability, and whether the
@@ -89,8 +94,14 @@ func teamAllows(team client.Team, ability string) (allowed, known bool) {
 // token (fixed by a new login or token, exit 3), the team's state, and
 // otherwise the caller's access on that team, a role or an override, which
 // only someone on the team can change (exit 4). doWhat finishes "let you …".
+//
+// An empty `can` on a team that is not disabled is the one case where both
+// may be at fault: a seller-only or locked-out account gets it on every team,
+// whatever the token holds. A new login alone cannot fix that, so the access
+// is named first, and the token's fix follows when the token lacks it too.
 func teamRefusal(env string, named bool, me *client.Me, team client.Team, ability, doWhat, box, row string) error {
-	if !slices.Contains(me.Token.Abilities, ability) {
+	tokenLacks := !slices.Contains(me.Token.Abilities, ability)
+	if tokenLacks && len(team.Can) > 0 {
 		return tokenCannot(env, named, doWhat, box, row)
 	}
 	if team.Disabled {
@@ -99,8 +110,14 @@ func teamRefusal(env string, named bool, me *client.Me, team client.Team, abilit
 			"Ask a Basa administrator if that is unexpected.",
 		)
 	}
+
+	hint := fmt.Sprintf("Ask an admin of %s if you need to.", team.Name)
+	if tokenLacks {
+		who, fix := tokenFix(env, named, box, row)
+		hint += "\n" + who + " cannot " + doWhat + " either. " + fix
+	}
 	return fail.Forbidden(
 		fmt.Sprintf("Your access on %s does not let you %s.", team.Name, doWhat),
-		fmt.Sprintf("Ask an admin of %s if you need to.", team.Name),
+		hint,
 	)
 }

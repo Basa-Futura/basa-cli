@@ -519,6 +519,12 @@ basa deals list -e staging --json | jq -r '.data[].counterparty.name'
 **Only the table or the JSON goes to stdout.** Every message, warning, and error goes to stderr — so
 a pipeline keeps working even when a command fails, and the JSON stays parseable either way.
 
+**Script against `--json`, not the table.** The table is worded for people and changes when the
+server says more. For example, `basa me` once listed every team on one `Teams` line with a `Can` line
+for the token. Against a server that reports what each team allows, it now gives each team its own
+line with what it allows, and the token's line is `Token can`. `--json` is the server's own payload
+and did not change.
+
 ## Exit codes
 
 | Code | Meaning | What to do |

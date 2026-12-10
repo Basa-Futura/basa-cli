@@ -127,6 +127,10 @@ func teamFields(teams []client.Team) []output.Field {
 	for i, t := range teams {
 		can := strings.Join(t.Can, ", ")
 		switch {
+		case t.Can == nil:
+			// Sent for another team but not this one, or not as a list: not
+			// known, which is not "nothing".
+			can = "not reported"
 		case len(t.Can) > 0:
 		case t.Disabled:
 			can = "nothing: the team is disabled"
