@@ -251,6 +251,15 @@ func (c *Client) addContact(ctx context.Context, teamID int64, fields ContactAdd
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/teams/%d/contacts", teamID), payload, nil)
 }
 
+// DeleteContact takes a creator off the team's contact list (web #2311, plan
+// C3). The server answers 204 with no body. The id ends there: from then on it
+// is a 404, a repeat included, and adding the creator again gives a new one.
+// No If-Match: the removal names no version.
+func (c *Client) DeleteContact(ctx context.Context, teamID int64, id string) error {
+	_, err := c.do(ctx, http.MethodDelete, c.contactPath(teamID, id), nil, nil)
+	return err
+}
+
 func (c *Client) contactsPath(teamID int64, filters ContactFilters) string {
 	path := fmt.Sprintf("/api/v1/teams/%d/contacts", teamID)
 	if q := filters.query(); len(q) > 0 {

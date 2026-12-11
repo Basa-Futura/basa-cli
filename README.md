@@ -114,6 +114,7 @@ Run `basa` on its own at any time to see the available commands.
 | `basa contacts show <id>` | One contact's details, socials and our notes |
 | `basa contacts add` | Add someone to our talent network |
 | `basa contacts edit <id>` | Change our name, email or notes for someone |
+| `basa contacts delete <id>` | Take someone off our talent network |
 | `basa search <term>` | Where is that project, deal or contract, by name |
 | `basa notifications list` | What is new for me |
 | `basa notifications show <id>` | The full text of one notification |
@@ -369,7 +370,7 @@ not applied; use `basa contacts edit` for that.
 **It needs Add ticked, and a role that allows it.** Tick **Add** on the **Contacts** row when you log
 in (or, for `BASA_TOKEN`, when you create the token under API Tokens); without it, `add` says so and
 exits `3`. If your role on the team does not allow adding, `add` names the team and exits `4`, and
-sends nothing. Contacts cannot be removed from the CLI yet.
+sends nothing. To take someone off the list, see [removing a contact](#removing-a-contact).
 
 #### Editing a contact
 
@@ -403,6 +404,31 @@ exits `1`: look with `basa contacts show <id>`, then run the edit again.
 in (or, for `BASA_TOKEN`, when you create the token under API Tokens); without it, `edit` says so and
 exits `3`. If your role on the team does not allow editing, or the team is disabled, `edit` names the
 team and exits `4`, and sends nothing. Socials and tags are not editable here yet.
+
+#### Removing a contact
+
+`basa contacts delete <id>` (or `remove`) takes someone off your team's contact list. Only that:
+their account, their deals and contracts, and other teams' lists stay as they are.
+
+```
+$ basa contacts delete 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 -e staging
+This takes Ana Souza (ana@example.com) off Acme Agency's contact list.
+Their account, deals and contracts stay. Adding them again later gives a new id and brings your notes back.
+Remove Ana Souza? [y/N] y
+Removed Ana Souza from Acme Agency's contacts.
+```
+
+**It asks first.** Anything but `y` or `yes` removes nothing and exits `1`. `--yes` (`-y`) removes
+without asking, for scripts; without it, `basa` refuses when there is no terminal to ask at, before
+sending anything. With `--json`, it prints the contact as it was just before it was removed.
+
+**The id ends there.** From then on it is not found (exit `2`), a repeated delete included, and
+adding the person again gives them a new id, with your team's notes back.
+
+**It needs Remove ticked, and an admin's role.** Tick **Remove** on the **Contacts** row when you log
+in (or, for `BASA_TOKEN`, when you create the token under API Tokens); without it, `delete` says so
+and exits `3`. Only a team's owner and admins can remove contacts; for anyone else, `delete` names the
+team and exits `4`, and sends nothing.
 
 ### Notifications
 

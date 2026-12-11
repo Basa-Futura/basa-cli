@@ -45,6 +45,13 @@ func (c *Client) statusError(status int, header http.Header, body []byte) error 
 			// role: a filter that answers from another kind of record the
 			// token cannot read (web PR 705). Only the command knows which.
 			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTokenScope)
+		case "denied.team-permission", "denied.explicit-override":
+			// The documented role codes (Forbidden response, openapi): the
+			// caller's role or an override on the team. A command that knows
+			// the team and what was refused can say so in its own words.
+			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTeamRole)
+		case "denied.team-disabled":
+			return fail.Because(fail.CodeForbidden, msg, hint, fail.ErrTeamDisabled)
 		}
 		return fail.Forbidden(msg, hint)
 
