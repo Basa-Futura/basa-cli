@@ -249,6 +249,68 @@ func TestContactsDeleteRefusedForTheTokenByTheServer(t *testing.T) {
 	}
 }
 
+// Without `can` (or with a role changed between /me and the DELETE), the
+// server's own 403 is what refuses the role. Its reason is the documented
+// code, so basa words it as it words the `can` refusal.
+func TestContactsDeleteRefusedForTheRoleByTheServer(t *testing.T) {
+	for _, reason := range []string{"denied.team-permission", "denied.explicit-override"} {
+		t.Run(reason, func(t *testing.T) {
+			h, s := deleteHarness(t)
+			s.teamFields = ""
+			s.deleteStatus = http.StatusForbidden
+			s.deleteBody = `{"message":"You cannot do that on this team.","hint":"Ask a team admin.","reason":"` + reason + `"}`
+
+			_, stderr, code := h.run("contacts", "delete", anaID, "--yes", "--env", "local")
+
+			if code != 4 {
+				t.Errorf("exit %d, want 4", code)
+			}
+			want := "Your access on Acme Agency does not let you remove contacts.\n" +
+				"Ask an admin of Acme Agency if you need to.\n"
+			if stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+}
+
+func TestContactsDeleteOnATeamTheServerSaysIsDisabled(t *testing.T) {
+	h, s := deleteHarness(t)
+	s.teamFields = ""
+	s.deleteStatus = http.StatusForbidden
+	s.deleteBody = `{"message":"This team is disabled.","reason":"denied.team-disabled"}`
+
+	_, stderr, code := h.run("contacts", "delete", anaID, "--yes", "--env", "local")
+
+	if code != 4 {
+		t.Errorf("exit %d, want 4", code)
+	}
+	want := "Acme Agency is disabled, so nothing on it can be changed.\n" +
+		"Ask a Basa administrator if that is unexpected.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// Any other 403, such as API access being off for the account, keeps the
+// server's own words: they say what basa cannot.
+func TestContactsDeleteKeepsTheServersWordsForOtherRefusals(t *testing.T) {
+	h, s := deleteHarness(t)
+	s.teamFields = ""
+	s.deleteStatus = http.StatusForbidden
+	s.deleteBody = `{"message":"API access is not enabled for your account.","hint":"Ask your Basa contact to enable it."}`
+
+	_, stderr, code := h.run("contacts", "delete", anaID, "--yes", "--env", "local")
+
+	if code != 4 {
+		t.Errorf("exit %d, want 4", code)
+	}
+	want := "API access is not enabled for your account.\nAsk your Basa contact to enable it.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
 func TestContactsDeleteOnAServerWithoutIt(t *testing.T) {
 	h, s := deleteHarness(t)
 	s.teamFields = ""

@@ -152,6 +152,22 @@ func deleteError(err error, env string, named bool, team, id string) error {
 	case errors.Is(err, fail.ErrMissingAbility), errors.Is(err, fail.ErrTokenScope):
 		return tokenCannot(env, named, "remove contacts", "Remove", "Contacts")
 
+	// The server's own role refusal: a server without `can`, or a role that
+	// changed between /me and the DELETE. Worded as the `can` check words it.
+	// Any other 403 (API access off for the account, say) keeps the server's
+	// words, which say what basa cannot.
+	case errors.Is(err, fail.ErrTeamRole):
+		return fail.Forbidden(
+			fmt.Sprintf("Your access on %s does not let you remove contacts.", team),
+			fmt.Sprintf("Ask an admin of %s if you need to.", team),
+		)
+
+	case errors.Is(err, fail.ErrTeamDisabled):
+		return fail.Forbidden(
+			fmt.Sprintf("%s is disabled, so nothing on it can be changed.", team),
+			"Ask a Basa administrator if that is unexpected.",
+		)
+
 	case fail.CodeOf(err) == fail.CodeNotFound:
 		return &fail.Error{
 			Code: fail.CodeNotFound,

@@ -242,6 +242,14 @@ var ErrMissingAbility = errors.New("missing ability")
 // filter that reads another kind of record the token cannot read.
 var ErrTokenScope = errors.New("token scope")
 
+// ErrTeamRole is the cause of a 403 whose reason is denied.team-permission or
+// denied.explicit-override: the caller's role or a per-user override on the
+// team refused it. Only someone on the team can change that.
+var ErrTeamRole = errors.New("team role")
+
+// ErrTeamDisabled is the cause of a 403 whose reason is denied.team-disabled.
+var ErrTeamDisabled = errors.New("team disabled")
+
 // ErrNotOffered is the cause of a 405: the server routes the path but not the
 // method, which for a write means a server from before that write.
 var ErrNotOffered = errors.New("not offered")
