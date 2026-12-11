@@ -563,8 +563,8 @@ recently updated first. The order is the server's and is stable from page to pag
 **Each row names its team,** because the same name can exist in two of them, and the `Show one:` line
 is the command to open the first result, ready to copy.
 
-**Its own rate limit.** Search allows 30 a minute, on top of the 60 every request shares. If the server
-times a search out, `basa` says to try again rather than to report it.
+**Its own rate limit.** Search allows 30 a minute per token and 60 across your account, on top of
+the limits every request shares. If the server times a search out, `basa` says to try again rather than to report it.
 
 **It searches only what your token can view.** A token that cannot view deals, say, is not refused:
 deals are left out, and `basa` says so above the results rather than let "Nothing matched" suggest
@@ -620,8 +620,11 @@ person.
 
 ## Rate limits
 
-The API allows **60 requests a minute, per token**. Past that it refuses, and `basa` exits `1` telling
-you how long to wait:
+The API allows **60 requests a minute, per token**, and **120 a minute across all of your account's
+tokens together**. Search has its own, smaller budget on top (see [Search](#search)). Another token of
+yours, such as a script, draws on the shared budget too, so you can be refused before this token
+reaches 60.
+Past either limit the server refuses, and `basa` exits `1` telling you how long to wait:
 
 ```
 Too many requests.
