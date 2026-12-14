@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
@@ -31,11 +32,9 @@ type Contact struct {
 	// In the order the team stored them; empty when it keeps none.
 	Platforms []ContactPlatform `json:"platforms"`
 
-	// This team's tags only, ordered by type then name. Names, not ids.
-	Tags []struct {
-		Type *string `json:"type"`
-		Name string  `json:"name"`
-	} `json:"tags"`
+	// This team's tags only, ordered by type then name. Each is the same entry
+	// as GET /teams/{team}/tags gives, id included (web cb7bf3fae).
+	Tags []Tag `json:"tags"`
 
 	UpdatedAt *string `json:"updated_at"`
 
@@ -70,6 +69,10 @@ type ContactFilters struct {
 	Search  string
 	Project string
 
+	// Tags are tag ids, sent comma-separated as `tag` when there are any. The
+	// server checks them: at most 20, each one of the team's.
+	Tags []string
+
 	// Pointers: sent whenever the flag was typed, even empty, so the server
 	// answers an invalid value instead of it being dropped. See
 	// NotificationFilters.Read.
@@ -86,6 +89,9 @@ func (f ContactFilters) query() url.Values {
 	}
 	if f.Project != "" {
 		q.Set("project", f.Project)
+	}
+	if len(f.Tags) > 0 {
+		q.Set("tag", strings.Join(f.Tags, ","))
 	}
 	if f.SortBy != nil {
 		q.Set("sort_by", *f.SortBy)

@@ -3,8 +3,11 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
 
 // Notification is one entry in the caller's own feed.
@@ -105,6 +108,76 @@ func (c *Client) Notification(ctx context.Context, id string) (*Notification, er
 func (c *Client) NotificationRaw(ctx context.Context, id string) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.notificationPath(id), &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// SetNotificationRead marks one of the caller's notifications read or unread
+// (web fe0800148). read is the state to end in, so a repeat is harmless: one
+// marked read again keeps the read_at it was first read at. The answer is the
+// notification as a following GET shows it. Not the caller's, or not a valid
+// id, is a 404.
+func (c *Client) SetNotificationRead(ctx context.Context, id string, read bool) (*Notification, error) {
+	body, err := c.setNotificationRead(ctx, id, read)
+	if err != nil {
+		return nil, err
+	}
+	var envelope struct {
+		Data Notification `json:"data"`
+	}
+	if err := decode(body, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope.Data, nil
+}
+
+// SetNotificationReadRaw is SetNotificationRead for --json.
+func (c *Client) SetNotificationReadRaw(ctx context.Context, id string, read bool) (json.RawMessage, error) {
+	body, err := c.setNotificationRead(ctx, id, read)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if err := decode(body, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func (c *Client) setNotificationRead(ctx context.Context, id string, read bool) ([]byte, error) {
+	payload, err := json.Marshal(struct {
+		Read bool `json:"read"`
+	}{read})
+	if err != nil {
+		return nil, fail.Usagef("Could not build the request: %v", err)
+	}
+	r, err := c.do(ctx, http.MethodPatch, c.notificationPath(id), payload, nil)
+	if err != nil {
+		return nil, err
+	}
+	return r.body, nil
+}
+
+// MarkAllNotificationsRead marks every unread notification created at or
+// before until read, in one request, and returns the server's reply,
+// {"updated": n}. until is a created_at the server sent, passed back as it
+// came: one that arrives later stays unread. Only read: true is accepted;
+// unread is one at a time.
+func (c *Client) MarkAllNotificationsRead(ctx context.Context, until string) (json.RawMessage, error) {
+	payload, err := json.Marshal(struct {
+		Read         bool   `json:"read"`
+		CreatedUntil string `json:"created_until"`
+	}{true, until})
+	if err != nil {
+		return nil, fail.Usagef("Could not build the request: %v", err)
+	}
+	r, err := c.do(ctx, http.MethodPatch, "/api/v1/notifications", payload, nil)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if err := decode(r.body, &raw); err != nil {
 		return nil, err
 	}
 	return raw, nil
