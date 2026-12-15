@@ -20,7 +20,7 @@ const readAbility = "read"
 
 // readAbilities are the reads `read` is granted as (basa-web
 // config('api.read_abilities')).
-var readAbilities = []string{"contact.read", "deal.read", "project.read", "contract.read", "notification.read"}
+var readAbilities = []string{"contact.read", "deal.read", "project.read", "contract.read", "notification.read", "tag.read"}
 
 // abilitiesPhrase is a token's abilities as `me` shows them. With `read`, the
 // reads it was granted as say nothing more and would push the writes off the

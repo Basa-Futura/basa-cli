@@ -65,6 +65,7 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 	var (
 		search    string
 		project   string
+		tags      []string
 		sortBy    string
 		sortOrder string
 		limit     int
@@ -76,7 +77,7 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 		Short: "List the team's contacts",
 		Args:  rejectStrayArgs("contacts list", "contacts show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filters := client.ContactFilters{Search: search, Project: project}
+			filters := client.ContactFilters{Search: search, Project: project, Tags: tags}
 
 			// Whether each flag was typed, not whether it is non-empty, so an
 			// empty or out-of-range value reaches the server and its 422 answers
@@ -100,6 +101,7 @@ func newContactsListCmd(deps *Deps) *cobra.Command {
 
 	cmd.Flags().StringVar(&search, "search", "", "Only those whose name or email contains this")
 	cmd.Flags().StringVar(&project, "project", "", "Only those with a deal on this project (a project id)")
+	cmd.Flags().StringSliceVar(&tags, "tag", nil, "Only those carrying any of these tags (ids from basa tags list; repeat or comma-separate, at most 20)")
 	cmd.Flags().StringVar(&sortBy, "sort-by", "", `Order by "name" (the default), "email" or "updated_at"`)
 	cmd.Flags().StringVar(&sortOrder, "sort-order", "", `"asc" (the default) or "desc"`)
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many per page (1-100, default 25)")
@@ -139,6 +141,9 @@ func runContactsList(ctx context.Context, deps *Deps, filters client.ContactFilt
 	heading := env + " · " + team.Name
 	if filters.Project != "" {
 		heading += " · project " + filters.Project
+	}
+	if len(filters.Tags) > 0 {
+		heading += " · tagged " + orList(filters.Tags)
 	}
 	deps.Out.Notice("%s", heading)
 
@@ -193,9 +198,9 @@ func runContactsList(ctx context.Context, deps *Deps, filters client.ContactFilt
 	if page.Meta.Total > len(page.Contacts) {
 		from := (page.Meta.CurrentPage-1)*page.Meta.PerPage + 1
 		to := from + len(page.Contacts) - 1
-		next := "Narrow it with --search or --project."
+		next := "Narrow it with --search, --project or --tag."
 		if page.Meta.CurrentPage < page.Meta.LastPage {
-			next = fmt.Sprintf("Next: --page %d. Or narrow it with --search or --project.", page.Meta.CurrentPage+1)
+			next = fmt.Sprintf("Next: --page %d. Or narrow it with --search, --project or --tag.", page.Meta.CurrentPage+1)
 		}
 		deps.Out.Notice("Showing %d–%d of %d. %s", from, to, page.Meta.Total, next)
 	}
@@ -215,6 +220,10 @@ func contactsListError(err error, env string, named bool, filters client.Contact
 	// is refused it (web PR 705). The server's words name neither.
 	if filters.Project != "" && errors.Is(err, fail.ErrTokenScope) {
 		return tokenCannot(env, named, "view deals, so it cannot filter contacts by project", "View", "Deals")
+	}
+	// --tag needs tag.read, refused the same way before any id is looked at.
+	if len(filters.Tags) > 0 && errors.Is(err, fail.ErrTokenScope) {
+		return tokenCannot(env, named, "view tags, so it cannot filter contacts by tag", "View", "Tags")
 	}
 	if fail.CodeOf(err) != fail.CodeNotFound {
 		return err
@@ -296,7 +305,7 @@ func contactRecord(env string, team client.Team, ct *client.Contact) output.Reco
 	}
 
 	fields = append(fields,
-		output.Field{Key: "Tags", Value: orNone(tagsSummary(*ct))},
+		output.Field{Key: "Tags", Value: orNone(tagsWithIDs(*ct))},
 		output.Field{Key: "Updated", Value: shortDate(ct.UpdatedAt)},
 	)
 
@@ -383,6 +392,32 @@ func tagsSummary(ct client.Contact) string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// tagsWithIDs is tagsSummary with each tag's id after it, for `show`: the id
+// is what `contacts list --tag` takes. A server from before tag ids sends
+// none, and then there is nothing to add.
+func tagsWithIDs(ct client.Contact) string {
+	parts := make([]string, 0, len(ct.Tags))
+	for _, t := range ct.Tags {
+		part := t.Name
+		if t.Type != nil && *t.Type != "" {
+			part = *t.Type + ": " + t.Name
+		}
+		if t.ID != "" {
+			part += " (" + t.ID + ")"
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// orList is "a", "a or b", "a, b or c".
+func orList(items []string) string {
+	if len(items) == 1 {
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
 }
 
 // compactCount is an audience size the way people say it: 950, 48.2K, 1.3M.

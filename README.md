@@ -71,8 +71,8 @@ the token and shows it **once**, with a copy button. Copy it, come back to the t
 at the prompt.
 
 On the approval page you choose what the token may do: a grid of kinds of data (contacts, deals,
-projects, contracts, notifications) against **View**, **Add** and **Edit**, starting with nothing
-ticked. Tick what you will use `basa` for. The token can never do more than you can in Basa: your
+projects, contracts, notifications, tags) against **View**, **Add**, **Edit** and **Remove**, starting
+with nothing ticked. Tick what you will use `basa` for. The token can never do more than you can in Basa: your
 role on each team still decides, and `basa me` shows what each team allows. If a command needs a box
 you left unticked, `basa` names it. To change your choice, or if you lose the token, run the command
 again — a fresh one costs nothing, and the old one dies on its own.
@@ -118,6 +118,8 @@ Run `basa` on its own at any time to see the available commands.
 | `basa search <term>` | Where is that project, deal or contract, by name |
 | `basa notifications list` | What is new for me |
 | `basa notifications show <id>` | The full text of one notification |
+| `basa notifications read <id>` | Mark one read (`--all`: every unread one); `unread <id>` undoes it |
+| `basa tags list` | The team's tags, with the ids `contacts list --tag` takes |
 | `basa me` | Who am I, what can I do on each team, when does my token expire |
 | `basa auth login` | Store a token for an environment |
 | `basa auth status` | Same as `me`, phrased as a health check |
@@ -306,13 +308,14 @@ staging · Acme Agency
 ID                                    NAME        EMAIL            PLATFORMS                     TAGS                           UPDATED
 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10  Ana Souza   ana@example.com  instagram 48.2K, tiktok 1.3M  Region: LATAM, Tier: Priority  2026-10-21
 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a11  Sam Rivera  —                —                             —                              2026-10-20
-Showing 1–2 of 30. Next: --page 2. Or narrow it with --search or --project.
+Showing 1–2 of 30. Next: --page 2. Or narrow it with --search, --project or --tag.
 ```
 
 | Flag | Effect |
 |---|---|
 | `--search` | Only those whose name or email contains this |
 | `--project` | Only those with a deal on this project (an id from `basa projects list`) |
+| `--tag` | Only those carrying any of these tags: ids from `basa tags list`, repeated or comma-separated, at most 20 |
 | `--sort-by` | `name` (the default), `email` or `updated_at` |
 | `--sort-order` | `asc` (the default) or `desc` |
 | `--limit`, `-n` | How many per page, 1–100 (default 25) |
@@ -471,6 +474,47 @@ without those boxes ticked meets this; see [what a token can view](#environment-
 
 **A `READ` column appears only when a page holds both** read and unread rows. Under the default
 filter every row is unread, so the column would repeat itself on every line.
+
+#### Marking notifications read
+
+The web app, the iOS app and `basa` share one read state, so what you mark read here is read
+everywhere.
+
+```
+$ basa notifications read 9f2c0001-2222-3333-4444-555566667701 -e staging
+Marked read.
+$ basa notifications read --all -e staging
+Marked 12 notifications read.
+$ basa notifications unread 9f2c0001-2222-3333-4444-555566667701 -e staging
+Marked unread.
+```
+
+`read` and `unread` print the notification as `show` does. Marking one read again is harmless: it
+keeps the time it was first read. `read --all` marks every unread notification up to the newest one
+when it starts, so one that arrives meanwhile stays unread; a script that listed the feed earlier can
+pass the `created_at` of the newest one it showed with `--until`. With `--json`, `read --all` prints
+`{"updated": n}`. There is no `unread --all`.
+
+It needs **Edit** ticked on the **Notifications** row when you log in (or, for `BASA_TOKEN`, when you
+create the token); without it, `basa` says so and exits `3`.
+
+### Tags
+
+`basa tags list` lists the team's tags, by type and then name, with the id `contacts list --tag`
+takes. `basa contacts show` gives each of a contact's tags with its id too.
+
+```
+$ basa tags list -e staging
+staging · Acme Agency
+ID     TYPE    NAME
+k3Xq9  Region  LATAM
+p7Lm2  Tier    Priority
+$ basa contacts list --tag k3Xq9 -e staging
+```
+
+Tags and their types are made and renamed in team settings in the web app; `basa` only reads them.
+`--limit` and `--page` page through a long list. It needs **View** ticked on the **Tags** row, and
+so does `contacts list --tag`.
 
 ### Search
 
@@ -636,11 +680,11 @@ never logged.
 | `XDG_CONFIG_HOME` | Move the config directory off `~/.config` |
 
 **A token can view only some kinds of data.** The login page and Basa's **API Tokens** screen give
-each kind of data (contacts, deals, projects, contracts, notifications) its own **View**, **Add** and
-**Edit** boxes, starting with nothing ticked, so a token can view contacts and nothing else. When a
+each kind of data (contacts, deals, projects, contracts, notifications, tags) its own **View**,
+**Add**, **Edit** and **Remove** boxes, starting with nothing ticked, so a token can view contacts and nothing else. When a
 command needs a box that was not ticked, `basa` names it and exits `3`: log in again, or make a new
-`BASA_TOKEN`, with it ticked. Two filters need a second View: `contacts list --project` reads deals,
-and `deals list --contact` reads contacts.
+`BASA_TOKEN`, with it ticked. Three filters need a second View: `contacts list --project` reads deals,
+`contacts list --tag` reads tags, and `deals list --contact` reads contacts.
 
 ---
 
