@@ -90,7 +90,7 @@ func TestContactsListRendersATable(t *testing.T) {
 		t.Errorf("stdout:\n%s\nwant:\n%s", stdout, wantOut)
 	}
 	wantErr := "local · Acme Agency\n" +
-		"Showing 1–2 of 30. Next: --page 2. Or narrow it with --search or --project.\n"
+		"Showing 1–2 of 30. Next: --page 2. Or narrow it with --search, --project or --tag.\n"
 	if stderr != wantErr {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, wantErr)
 	}

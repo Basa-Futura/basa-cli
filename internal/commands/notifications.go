@@ -35,8 +35,8 @@ func NewNotificationsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "notifications",
 		Aliases: []string{"notification", "notifs"},
-		Short:   "List and show your notifications",
-		Long: `List and show your notifications.
+		Short:   "List, show and mark your notifications read",
+		Long: `List, show and mark your notifications read.
 
 Unread first and unread only: with no flags this answers "what's new", which is
 the tab the web opens on. Pass --read all to see everything, or --read true for
@@ -53,14 +53,21 @@ basa search <name>.
 
 A token that cannot view deals, contracts or projects (one made on the API
 Tokens screen without those ticked) gets no message for a notification about
-one: it shows as hidden.`,
+one: it shows as hidden.
+
+basa notifications read <id> marks one read, and --all every unread one;
+basa notifications unread <id> marks one unread. The web app, the iOS app and
+basa share one read state.`,
 		Example: `  basa notifications list
   basa notifications list --read all
   basa notifications list --read all --limit 50 --sort-order asc
-  basa notifications show 9f2c1111-2222-3333-4444-555566667777`,
+  basa notifications show 9f2c1111-2222-3333-4444-555566667777
+  basa notifications read 9f2c1111-2222-3333-4444-555566667777
+  basa notifications read --all`,
 	}
 
-	cmd.AddCommand(newNotificationsListCmd(deps), newNotificationsShowCmd(deps))
+	cmd.AddCommand(newNotificationsListCmd(deps), newNotificationsShowCmd(deps),
+		newNotificationsReadCmd(deps), newNotificationsUnreadCmd(deps))
 
 	return cmd
 }
@@ -211,23 +218,29 @@ func runNotificationsShow(ctx context.Context, deps *Deps, id string) error {
 	}
 
 	return deps.Out.Data(nil, func(io.Writer) error {
-		return deps.Out.Record(output.Record{Fields: []output.Field{
-			{Key: "Environment", Value: env},
-			{Key: "Notification", Value: n.ID},
-			{Key: "Type", Value: derefOr(n.Type, "—")},
-			// Untruncated: this is the whole reason to show one. Every
-			// notification has a message, so a null one was held back: the
-			// row names a deal, contract or project the token cannot read
-			// (web PR 705), which "—", "not sent", would hide.
-			{Key: "Message", Value: derefOr(n.Message, withheldMessage)},
-			{Key: "Read", Value: yesNo(n.Read)},
-			// Only meaningful when it is read, and "—" beside Read: no would
-			// read as data the server failed to send rather than as nothing to
-			// send. Same reasoning as the yesNo comment in projects.go.
-			{Key: "Read at", Value: readAtOf(n)},
-			{Key: "Received", Value: shortDate(n.CreatedAt)},
-		}})
+		return deps.Out.Record(notificationRecord(env, n))
 	})
+}
+
+// notificationRecord is one notification as `show`, `read` and `unread` print
+// it.
+func notificationRecord(env string, n *client.Notification) output.Record {
+	return output.Record{Fields: []output.Field{
+		{Key: "Environment", Value: env},
+		{Key: "Notification", Value: n.ID},
+		{Key: "Type", Value: derefOr(n.Type, "—")},
+		// Untruncated: this is the whole reason to show one. Every
+		// notification has a message, so a null one was held back: the row
+		// names a deal, contract or project the token cannot read (web PR
+		// 705), which "—", "not sent", would hide.
+		{Key: "Message", Value: derefOr(n.Message, withheldMessage)},
+		{Key: "Read", Value: yesNo(n.Read)},
+		// Only meaningful when it is read, and "—" beside Read: no would read
+		// as data the server failed to send rather than as nothing to send.
+		// Same reasoning as the yesNo comment in projects.go.
+		{Key: "Read at", Value: readAtOf(n)},
+		{Key: "Received", Value: shortDate(n.CreatedAt)},
+	}}
 }
 
 // --- formatting ------------------------------------------------------------
