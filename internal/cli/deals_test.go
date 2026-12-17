@@ -11,13 +11,17 @@ import (
 )
 
 // meWith builds a /me body advertising the given teams.
+// testTeamIDs are the opaque team ids meWith hands out, in order: the first
+// team is "Xz4mP", the second "Hb2Rt", and so on.
+var testTeamIDs = []string{"Xz4mP", "Hb2Rt", "Lm5Qw", "Pq3Vn", "Tc9Ke", "Wd6Js"}
+
 func meWith(teams ...string) string {
 	entries := make([]string, 0, len(teams))
 	for i, name := range teams {
-		entries = append(entries, fmt.Sprintf(`{"id":%d,"name":%q,"personal":false}`, i+7, name))
+		entries = append(entries, fmt.Sprintf(`{"id":%q,"name":%q,"personal":false,"disabled":false,"selectable":true}`, testTeamIDs[i], name))
 	}
 
-	return `{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
+	return `{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
 	  "teams":[` + strings.Join(entries, ",") + `],
 	  "token":{"name":"basa-cli","abilities":["read"],"expires_at":null}}}`
 }
@@ -27,9 +31,9 @@ const dealsBody = `{"data":[
    "status":{"slug":"awaiting_signature","label":"Awaiting signature"},
    "project":{"id":"9f2c1111-2222-3333-4444-555566667777","name":"Spring Campaign"},
    "brand":{"name":"Acme"},"role":{"name":"Lead Creator"},
-   "counterparty":{"name":"Jordan Lee"},"assigned_to":"Dana Reed",
+   "counterparty":{"name":"Jordan Lee"},"assigned_to":{"name":"Dana Reed"},
    "sent_at":"2026-08-01T12:00:00+00:00","updated_at":"2026-08-18T09:30:00+00:00"}
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":1}}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 // apiFor routes /me and the deals endpoints, and records the last deals query
 // so tests can assert that filters reached the server.
@@ -163,8 +167,8 @@ func TestDealsListForwardsAnOutOfRangeLimit(t *testing.T) {
 
 	_, _, _ = h.run("deals", "list", "--limit", "-1", "--env", "local")
 
-	if !strings.Contains(query, "per_page=-1") {
-		t.Errorf("per_page=-1 should reach the server, got query %q", query)
+	if !strings.Contains(query, "limit=-1") {
+		t.Errorf("limit=-1 should reach the server, got query %q", query)
 	}
 }
 
@@ -176,8 +180,8 @@ func TestDealsListOmitsAnUnsetLimit(t *testing.T) {
 
 	_, _, _ = h.run("deals", "list", "--env", "local")
 
-	if strings.Contains(query, "per_page") {
-		t.Errorf("no per_page should be sent when --limit is unset, got query %q", query)
+	if strings.Contains(query, "limit") {
+		t.Errorf("no limit should be sent when --limit is unset, got query %q", query)
 	}
 }
 
@@ -202,7 +206,8 @@ func TestDealsListJSONEmitsTheAPIShape(t *testing.T) {
 			} `json:"project"`
 		} `json:"data"`
 		Meta struct {
-			Total int `json:"total"`
+			HasMore    *bool   `json:"has_more"`
+			NextCursor *string `json:"next_cursor"`
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
@@ -212,8 +217,8 @@ func TestDealsListJSONEmitsTheAPIShape(t *testing.T) {
 		t.Fatalf("unexpected data: %+v", payload.Data)
 	}
 	// The paginator metadata must survive, not be flattened away.
-	if payload.Meta.Total != 1 {
-		t.Errorf("meta.total did not survive: %+v", payload.Meta)
+	if payload.Meta.HasMore == nil || *payload.Meta.HasMore {
+		t.Errorf("meta.has_more did not survive as false: %+v", payload.Meta)
 	}
 	// A project id is a UUID, not a Sqid.
 	if !strings.Contains(payload.Data[0].Project.ID, "-") {
@@ -234,13 +239,13 @@ func TestDealsListPassesFiltersToTheServer(t *testing.T) {
 	if !strings.Contains(query, "stage=contracting") {
 		t.Errorf("stage filter did not reach the server, query was %q", query)
 	}
-	if !strings.Contains(query, "per_page=5") {
-		t.Errorf("--limit did not become per_page, query was %q", query)
+	if !strings.Contains(query, "limit=5") {
+		t.Errorf("--limit did not become limit, query was %q", query)
 	}
 }
 
 func TestDealsListSaysSoWhenEmpty(t *testing.T) {
-	empty := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0}}`
+	empty := `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 	h := newHarness(t, apiFor(meWith("Acme Agency"), empty, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
@@ -257,13 +262,13 @@ func TestDealsListSaysSoWhenEmpty(t *testing.T) {
 // Silently truncating reads as "this is everything", which for a status report
 // is worse than showing nothing.
 func TestDealsListWarnsWhenTruncated(t *testing.T) {
-	truncated := strings.Replace(dealsBody, `"total":1`, `"total":40`, 1)
+	truncated := strings.Replace(dealsBody, `"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}`, `"meta":{"next_cursor":"eyJpZCI6NDB9","has_more":true},"links":{"next":"http://x/next"}`, 1)
 	h := newHarness(t, apiFor(meWith("Acme Agency"), truncated, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
 	_, stderr, _ := h.run("deals", "list", "--env", "local")
 
-	if !strings.Contains(stderr, "of 40") {
+	if !strings.Contains(stderr, "There are more. Next: --cursor eyJpZCI6NDB9") {
 		t.Errorf("should warn that more exist, got:\n%s", stderr)
 	}
 }
@@ -272,7 +277,7 @@ func TestDealsListWarnsWhenTruncated(t *testing.T) {
 
 func TestDealsShowRendersARecord(t *testing.T) {
 	single := `{"data":` + strings.TrimSuffix(strings.TrimPrefix(dealsBody, `{"data":[`), `
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":1}}`) + `}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`) + `}`
 
 	h := newHarness(t, apiFor(meWith("Acme Agency"), single, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
@@ -352,14 +357,14 @@ func TestTeamCanBeChosenById(t *testing.T) {
 	h := newHarness(t, apiFor(meWith("Acme Agency", "Beta Co"), dealsBody, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
-	// meWith numbers teams from 7, so "Beta Co" is 8.
-	_, stderr, code := h.run("deals", "list", "--env", "local", "--team", "8")
+	// meWith hands out testTeamIDs in order, so "Beta Co" is "Hb2Rt".
+	_, stderr, code := h.run("deals", "list", "--env", "local", "--team", "Hb2Rt")
 
 	if code != 0 {
 		t.Fatalf("exit %d, want 0. stderr:\n%s", code, stderr)
 	}
 	if !strings.Contains(stderr, "Beta Co") {
-		t.Errorf("id 8 should resolve to Beta Co, got:\n%s", stderr)
+		t.Errorf("id Hb2Rt should resolve to Beta Co, got:\n%s", stderr)
 	}
 }
 
@@ -517,7 +522,7 @@ func TestDealsListForwardsAnExplicitZeroLimit(t *testing.T) {
 
 	_, _, _ = h.run("deals", "list", "--limit", "0", "--env", "local")
 
-	if !strings.Contains(query, "per_page=0") {
-		t.Errorf("per_page=0 should reach the server, got query %q", query)
+	if !strings.Contains(query, "limit=0") {
+		t.Errorf("limit=0 should reach the server, got query %q", query)
 	}
 }

@@ -37,26 +37,26 @@ It needs a login with View ticked on the Tags row of the consent page.`,
 }
 
 func newTagsListCmd(deps *Deps) *cobra.Command {
-	var limit, page int
+	var (
+		limit  int
+		cursor string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the team's tags, with the ids --tag takes",
 		Args:  rejectStrayArgs("tags list", "contacts list --tag <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			var filters client.TagFilters
+			filters := client.TagFilters{Cursor: cursor}
 			if cmd.Flags().Changed("limit") {
 				filters.Limit = &limit
-			}
-			if cmd.Flags().Changed("page") {
-				filters.Page = &page
 			}
 			return runTagsList(cmd.Context(), deps, filters)
 		},
 	}
 
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many per page (1-100, default 25)")
-	cmd.Flags().IntVar(&page, "page", 0, "Which page (default 1)")
+	addCursorFlag(cmd, &cursor)
 
 	return cmd
 }
@@ -88,8 +88,10 @@ func runTagsList(ctx context.Context, deps *Deps, filters client.TagFilters) err
 	deps.Out.Notice("%s · %s", env, team.Name)
 
 	if len(page.Tags) == 0 {
-		if page.Meta.Total > 0 {
-			deps.Out.Notice("Page %d is past the end: the tags fill %d %s.", page.Meta.CurrentPage, page.Meta.LastPage, nounCount(page.Meta.LastPage, "page"))
+		// Reached by --cursor, an empty page is the end of the list, not a
+		// team without tags.
+		if filters.Cursor != "" {
+			deps.Out.Notice("No more tags.")
 		} else {
 			deps.Out.Notice("%s has no tags. They are made in team settings in the web app.", team.Name)
 		}
@@ -107,15 +109,7 @@ func runTagsList(ctx context.Context, deps *Deps, filters client.TagFilters) err
 		return err
 	}
 
-	if page.Meta.Total > len(page.Tags) {
-		from := (page.Meta.CurrentPage-1)*page.Meta.PerPage + 1
-		to := from + len(page.Tags) - 1
-		next := ""
-		if page.Meta.CurrentPage < page.Meta.LastPage {
-			next = fmt.Sprintf(" Next: --page %d.", page.Meta.CurrentPage+1)
-		}
-		deps.Out.Notice("Showing %d–%d of %d.%s", from, to, page.Meta.Total, next)
-	}
+	moreNotice(deps, page.Meta)
 
 	return nil
 }
@@ -123,7 +117,9 @@ func runTagsList(ctx context.Context, deps *Deps, filters client.TagFilters) err
 // tagsListError words what the listing can name the fix for. The team came
 // from /me a moment ago, so a 404 is the route missing: a server from before
 // tags, as contactsListError reasons.
-func tagsListError(err error, env string, named bool) error {
+func tagsListError(err error, env string, named bool) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	switch {
 	case errors.Is(err, fail.ErrMissingAbility), errors.Is(err, fail.ErrTokenScope):
 		return tokenCannot(env, named, "view tags", "View", "Tags")

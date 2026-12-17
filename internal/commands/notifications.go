@@ -77,6 +77,7 @@ func newNotificationsListCmd(deps *Deps) *cobra.Command {
 		read      string
 		sortOrder string
 		limit     int
+		cursor    string
 	)
 
 	cmd := &cobra.Command{
@@ -84,7 +85,7 @@ func newNotificationsListCmd(deps *Deps) *cobra.Command {
 		Short: "List your notifications, unread only by default",
 		Args:  rejectStrayArgs("notifications list", "notifications show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			var filters client.NotificationFilters
+			filters := client.NotificationFilters{Cursor: cursor}
 
 			// Whether the operator typed the flag, not whether what they typed
 			// was non-empty — see ProjectFilters.Archived. `--read=` is a shell
@@ -108,6 +109,7 @@ func newNotificationsListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&read, "read", "", `Which to include: "false" for unread (the default), "true" for read only, "all" for both`)
 	cmd.Flags().StringVar(&sortOrder, "sort-order", "", `Newest first ("desc", the default) or oldest first ("asc")`)
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many to show (1-100, default 25)")
+	addCursorFlag(cmd, &cursor)
 
 	return cmd
 }
@@ -175,9 +177,7 @@ func runNotificationsList(ctx context.Context, deps *Deps, filters client.Notifi
 		return err
 	}
 
-	if page.Meta.Total > len(page.Notifications) {
-		deps.Out.Notice("Showing %d of %d. Use --limit to see more.", len(page.Notifications), page.Meta.Total)
-	}
+	moreNotice(deps, page.Meta)
 
 	return nil
 }

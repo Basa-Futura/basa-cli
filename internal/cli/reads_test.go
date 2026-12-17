@@ -22,10 +22,10 @@ import (
 // with no count was not searched, and the tally must not read as if it was.
 func TestSearchSaysWhichTypesTheTokenCouldNotSearch(t *testing.T) {
 	body := `{"data":[
-	  {"type":"project","id":"` + searchProjectID + `","team":7,
+	  {"type":"project","id":"` + searchProjectID + `","team":"Xz4mP",
 	   "title":"Acme Spring Launch","subtitle":"Acme Beverages","status":null}
 	],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":1,
-	  "counts":{"project":1},"teams":[7,8]}}`
+	  "counts":{"project":1},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	_, stderr, code := h.run("search", "acme", "--env", "local")
@@ -44,7 +44,7 @@ func TestSearchSaysWhichTypesTheTokenCouldNotSearch(t *testing.T) {
 // "Nothing matched" alone would claim the deals were searched.
 func TestSearchWithNoMatchesStillSaysWhatWasNotSearched(t *testing.T) {
 	body := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0,
-	  "counts":{"project":0,"contract":0},"teams":[7,8]}}`
+	  "counts":{"project":0,"contract":0},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	_, stderr, code := h.run("search", "zzz", "--env", "local")
@@ -63,7 +63,7 @@ func TestSearchWithNoMatchesStillSaysWhatWasNotSearched(t *testing.T) {
 // Only the types asked for count: --type project leaves deals out on purpose.
 func TestSearchForOneTypeSaysNothingAboutTheOthers(t *testing.T) {
 	body := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0,
-	  "counts":{"project":0},"teams":[7,8]}}`
+	  "counts":{"project":0},"teams":["Xz4mP","Hb2Rt"]}}`
 	h, _ := searchHarness(t, twoTeams, http.StatusOK, body)
 
 	_, stderr, _ := h.run("search", "zzz", "--env", "local", "--type", "project")
@@ -118,8 +118,8 @@ func TestNotificationsShowSaysWhyAMessageWasWithheld(t *testing.T) {
 func meAbilities(abilities string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-		  "teams":[{"id":7,"name":"Acme Agency","personal":false}],
+		_, _ = w.Write([]byte(`{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
+		  "teams":[{"id":"Xz4mP","name":"Acme Agency","personal":false}],
 		  "token":{"name":"basa-cli","abilities":` + abilities + `,"expires_at":null}}}`))
 	}
 }

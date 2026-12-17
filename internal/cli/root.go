@@ -140,7 +140,12 @@ a tool that quietly assumes production is one typo away from trouble.`,
 		// gets an empty stdout for exactly the error a script most needs to
 		// read.
 		out.JSON = asJSON
-		out.Error(fail.MessageOf(err), fail.HintOf(err))
+		out.Error(output.Failure{
+			Message:   fail.MessageOf(err),
+			Hint:      fail.HintOf(err),
+			Reason:    fail.ReasonOf(err),
+			RequestID: fail.RequestIDOf(err),
+		})
 		return fail.CodeOf(err)
 	}
 

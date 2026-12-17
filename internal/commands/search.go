@@ -33,9 +33,9 @@ const (
 // NewSearchCmd builds `basa search`.
 func NewSearchCmd(deps *Deps) *cobra.Command {
 	var (
-		types []string
-		limit int
-		page  int
+		types  []string
+		limit  int
+		cursor string
 	)
 
 	cmd := &cobra.Command{
@@ -58,7 +58,7 @@ title that starts with the term, then the rest, most recently updated first.`,
 		Example: `  basa search acme
   basa search dana reed --type deal
   basa search northwind --team "Acme Agency" --limit 50
-  basa search acme --page 2 --json`,
+  basa search acme --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return fail.UsageHint("What should basa search for?", "Pass a name: basa search <term>")
@@ -66,8 +66,9 @@ title that starts with the term, then the rest, most recently updated first.`,
 
 			// Several words are one term, so a name can be typed unquoted.
 			filters := client.SearchFilters{
-				Term:  strings.Join(args, " "),
-				Types: client.SearchTypes,
+				Term:   strings.Join(args, " "),
+				Types:  client.SearchTypes,
+				Cursor: cursor,
 			}
 
 			// Whether the flag was typed, not whether it is non-empty: see
@@ -78,9 +79,6 @@ title that starts with the term, then the rest, most recently updated first.`,
 			if cmd.Flags().Changed("limit") {
 				filters.Limit = &limit
 			}
-			if cmd.Flags().Changed("page") {
-				filters.Page = &page
-			}
 
 			return runSearch(cmd.Context(), deps, filters)
 		},
@@ -88,7 +86,7 @@ title that starts with the term, then the rest, most recently updated first.`,
 
 	cmd.Flags().StringSliceVar(&types, "type", nil, "Only these types: project, deal, contract (comma-separated or repeated)")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many per page (1-50, default 25)")
-	cmd.Flags().IntVar(&page, "page", 0, "Which page of results (default 1)")
+	addCursorFlag(cmd, &cursor)
 
 	return cmd
 }
@@ -147,31 +145,36 @@ func runSearch(ctx context.Context, deps *Deps, filters client.SearchFilters) er
 		return nil
 	}
 
-	if page.Meta.Total == 0 {
-		deps.Out.Notice("Nothing matched %q.", filters.Term)
+	if len(page.Hits) == 0 {
+		if filters.Cursor != "" {
+			// Forward only: a cursor can lead to an empty last page.
+			deps.Out.Notice("No more results for %q.", filters.Term)
+		} else {
+			deps.Out.Notice("Nothing matched %q.", filters.Term)
+		}
 		return nil
 	}
 
 	oneTeam, uniformTeam := uniformSearchTeam(page.Hits)
 
-	summary := searchTally(page.Meta)
+	var summary []string
+	if tally := searchTally(page.Meta); tally != "" {
+		summary = append(summary, tally)
+	}
 	if uniformTeam && len(page.Meta.Teams) > 1 {
 		// The TEAM column is dropped below when every row would repeat it, so
 		// the team is said here instead, or it would be said nowhere. "All in"
-		// only once every hit is on screen; otherwise it is a claim about rows
-		// nobody fetched, and the honest scope is this page.
-		if len(page.Hits) == page.Meta.Total {
-			summary += " · all in " + teamName(oneTeam)
+		// only when this is the whole search: the first page, with nothing
+		// after it. Otherwise it is a claim about rows nobody fetched, and the
+		// honest scope is this page.
+		if filters.Cursor == "" && !page.Meta.HasMore {
+			summary = append(summary, "all in "+teamName(oneTeam))
 		} else {
-			summary += " · this page in " + teamName(oneTeam)
+			summary = append(summary, "this page in "+teamName(oneTeam))
 		}
 	}
-	deps.Out.Notice("%s", summary)
-
-	if len(page.Hits) == 0 {
-		// A page past the end: the search found things, just not this far.
-		deps.Out.Notice("Page %d is past the end: the results fill %d %s.", page.Meta.CurrentPage, page.Meta.LastPage, nounCount(page.Meta.LastPage, "page"))
-		return nil
+	if len(summary) > 0 {
+		deps.Out.Notice("%s", strings.Join(summary, " · "))
 	}
 
 	showType := !uniformSearchType(page.Hits)
@@ -220,15 +223,7 @@ func runSearch(ctx context.Context, deps *Deps, filters client.SearchFilters) er
 		return err
 	}
 
-	if page.Meta.Total > len(page.Hits) {
-		from := (page.Meta.CurrentPage-1)*page.Meta.PerPage + 1
-		to := from + len(page.Hits) - 1
-		next := "Narrow it with --type or --team."
-		if page.Meta.CurrentPage < page.Meta.LastPage {
-			next = fmt.Sprintf("Next: --page %d. Or narrow it with --type or --team.", page.Meta.CurrentPage+1)
-		}
-		deps.Out.Notice("Showing %d–%d of %d. %s", from, to, page.Meta.Total, next)
-	}
+	moreNotice(deps, page.Meta.PageMeta, "narrow it with --type or --team")
 
 	if hint := showHint(page.Hits[0], deps, len(me.Teams) > 1); hint != "" {
 		deps.Out.Notice("Show one: %s", hint)
@@ -251,7 +246,9 @@ func runSearch(ctx context.Context, deps *Deps, filters client.SearchFilters) er
 // (x-do-orig-status: 503). The same term with --team or --type answered in
 // under a second. Asking for less is what the operator can do, so the hint
 // says that before "try again".
-func searchError(err error, env string) error {
+func searchError(err error, env string) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	if errors.Is(err, fail.ErrGatewayTimeout) {
 		return fail.UsageHint(
 			fmt.Sprintf("The %s environment took too long to search all of that (504).", env),
@@ -283,7 +280,7 @@ func showHint(hit client.SearchHit, deps *Deps, severalTeams bool) string {
 		hint += " --env " + deps.EnvFlag
 	}
 	if severalTeams {
-		hint += fmt.Sprintf(" --team %d", hit.Team)
+		hint += " --team " + hit.Team
 	}
 	return hint
 }
@@ -291,16 +288,16 @@ func showHint(hit client.SearchHit, deps *Deps, severalTeams bool) string {
 // teamNamer names a team id from /me. The API answers in ids; an id /me does
 // not list — your membership changed between the two requests — still renders,
 // as the bare id rather than as nothing.
-func teamNamer(teams []client.Team) func(int64) string {
-	names := make(map[int64]string, len(teams))
+func teamNamer(teams []client.Team) func(string) string {
+	names := make(map[string]string, len(teams))
 	for _, t := range teams {
 		names[t.ID] = t.Name
 	}
-	return func(id int64) string {
+	return func(id string) string {
 		if name, ok := names[id]; ok {
 			return name
 		}
-		return fmt.Sprintf("team %d", id)
+		return "team " + id
 	}
 }
 
@@ -349,8 +346,19 @@ func unsearchedTypes(requested []string, counts map[string]int) string {
 // searchTally is "87 hits · 3 projects · 72 deals · 12 contracts": the whole
 // search, not this page. Types in the order the CLI asks for them, then any
 // the server counted that this CLI does not know, so none goes unmentioned.
+//
+// The cursor paginator has no total, so the hit count is the sum of the
+// per-type counts, and with no counts there is no tally at all ("" ) rather
+// than a number this page alone cannot support.
 func searchTally(meta client.SearchMeta) string {
-	parts := []string{fmt.Sprintf("%d %s", meta.Total, nounCount(meta.Total, "hit"))}
+	if meta.Counts == nil {
+		return ""
+	}
+	total := 0
+	for _, n := range meta.Counts {
+		total += n
+	}
+	parts := []string{fmt.Sprintf("%d %s", total, nounCount(total, "hit"))}
 
 	known := map[string]bool{}
 	for _, t := range client.SearchTypes {
@@ -383,13 +391,13 @@ func uniformSearchType(hits []client.SearchHit) bool {
 	return true
 }
 
-func uniformSearchTeam(hits []client.SearchHit) (int64, bool) {
+func uniformSearchTeam(hits []client.SearchHit) (string, bool) {
 	if len(hits) == 0 {
-		return 0, false
+		return "", false
 	}
 	for _, h := range hits[1:] {
 		if h.Team != hits[0].Team {
-			return 0, false
+			return "", false
 		}
 	}
 	return hits[0].Team, true

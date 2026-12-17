@@ -44,6 +44,7 @@ func newDealsListCmd(deps *Deps) *cobra.Command {
 		project string
 		contact string
 		limit   int
+		cursor  string
 		all     bool
 	)
 
@@ -52,7 +53,7 @@ func newDealsListCmd(deps *Deps) *cobra.Command {
 		Short: "List the team's deals",
 		Args:  rejectStrayArgs("deals list", "deals show <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filters := client.DealFilters{Stage: stage, Project: project, Contact: contact}
+			filters := client.DealFilters{Stage: stage, Project: project, Contact: contact, Cursor: cursor}
 			// Whether --limit was typed at all, not whether its value is
 			// non-zero. `--limit 0` must reach the server so its 1-100 message
 			// answers it, instead of being folded into the default page size
@@ -69,6 +70,7 @@ func newDealsListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&project, "project", "", "Only this project (a project id)")
 	cmd.Flags().StringVar(&contact, "contact", "", "Only deals with this contact (an id from basa contacts list)")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "How many to show (1-100, default 25)")
+	addCursorFlag(cmd, &cursor)
 	cmd.Flags().BoolVar(&all, "all", false, "Every page, not just the first (cannot be combined with --limit)")
 
 	return cmd
@@ -174,7 +176,7 @@ func runDealsList(ctx context.Context, deps *Deps, filters client.DealFilters, a
 			}
 			rows = append(rows, append(row,
 				valueOr(deal.Role != nil, func() string { return deal.Role.Name }),
-				derefOr(deal.AssignedTo, "—"),
+				dealAssignee(deal, "—"),
 				shortDate(deal.UpdatedAt),
 			))
 		}
@@ -186,12 +188,8 @@ func runDealsList(ctx context.Context, deps *Deps, filters client.DealFilters, a
 		return err
 	}
 
-	// Say so when there is more than they are seeing. Silently truncating a
-	// list reads as "this is everything", which for a status report is worse
-	// than showing nothing. --all has already fetched everything.
-	if !all && page.Meta.Total > len(page.Deals) {
-		deps.Out.Notice("Showing %d of %d. Use --limit to see more, or --all for everything.", len(page.Deals), page.Meta.Total)
-	}
+	// --all has already fetched everything, so its meta never has more.
+	moreNotice(deps, page.Meta, "--all for everything")
 
 	return nil
 }
@@ -366,7 +364,7 @@ func runDealsShow(ctx context.Context, deps *Deps, id string) error {
 			// the team's contacts — the server does not say which, so neither
 			// does this.
 			{Key: "Contact", Value: dealContactID(*deal)},
-			{Key: "Assigned to", Value: derefOr(deal.AssignedTo, "nobody")},
+			{Key: "Assigned to", Value: dealAssignee(*deal, "nobody")},
 			{Key: "Sent", Value: shortDate(deal.SentAt)},
 			{Key: "Updated", Value: shortDate(deal.UpdatedAt)},
 		}})
@@ -392,7 +390,9 @@ func runDealsShow(ctx context.Context, deps *Deps, id string) error {
 // dealsListError words the refusal of --contact to a token without
 // contact.read, which the filter needs (web PR 705); anything else is as the
 // server said it. Refused by role instead, the server's words stand.
-func dealsListError(err error, env string, named bool, filters client.DealFilters) error {
+func dealsListError(err error, env string, named bool, filters client.DealFilters) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	if filters.Contact != "" && errors.Is(err, fail.ErrTokenScope) {
 		return tokenCannot(env, named, "view contacts, so it cannot filter deals by contact", "View", "Contacts")
 	}
@@ -447,6 +447,15 @@ func teamFrom(me *client.Me, deps *Deps) (client.Team, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
+		if isNumericTeamID(deps.TeamFlag) {
+			// A number saved in a script or alias from before team ids became
+			// opaque strings. Say so, or the operator hunts for a team they
+			// are certainly still in.
+			return client.Team{}, fail.UsageHint(
+				fmt.Sprintf("Team ids are no longer numbers, so %q names none of your teams.", deps.TeamFlag),
+				"Use the team's name, or its new id: "+teamNames(me.Teams),
+			)
+		}
 		return client.Team{}, fail.UsageHint(
 			fmt.Sprintf("No team of yours matches %q.", deps.TeamFlag),
 			"Your teams: "+teamNames(me.Teams),
@@ -460,18 +469,19 @@ func teamFrom(me *client.Me, deps *Deps) (client.Team, error) {
 }
 
 // matchTeams accepts an exact id, then an exact name, then a unique substring —
-// so an operator can type a memorable fragment instead of an integer, but a
+// so an operator can type a memorable fragment instead of an id, but a
 // fragment that could mean two teams is an error rather than a coin flip.
+//
+// The id comparison is exact and case-sensitive: team ids are opaque strings
+// ("Xz4mP"), and two that differ only in case are two teams.
 //
 // The name pass returns every exact match, not the first. Two teams sharing a
 // name is a real shape, and resolveTeam turns a plural here into "be more
 // specific", with ids, rather than this function quietly choosing one.
 func matchTeams(teams []client.Team, want string) []client.Team {
-	if id, err := strconv.ParseInt(want, 10, 64); err == nil {
-		for _, t := range teams {
-			if t.ID == id {
-				return []client.Team{t}
-			}
+	for _, t := range teams {
+		if t.ID == want {
+			return []client.Team{t}
 		}
 	}
 
@@ -500,12 +510,26 @@ func matchTeams(teams []client.Team, want string) []client.Team {
 func teamNames(teams []client.Team) string {
 	names := make([]string, 0, len(teams))
 	for _, t := range teams {
-		names = append(names, fmt.Sprintf("%s (%d)", t.Name, t.ID))
+		names = append(names, fmt.Sprintf("%s (%s)", t.Name, t.ID))
 	}
 	return strings.Join(names, ", ")
 }
 
+// isNumericTeamID reports whether a --team value is a bare integer: the form
+// team ids had before the API made them opaque strings (2026-12-04).
+func isNumericTeamID(s string) bool {
+	_, err := strconv.ParseUint(strings.TrimSpace(s), 10, 64)
+	return err == nil
+}
+
 // --- formatting ------------------------------------------------------------
+
+func dealAssignee(d client.Deal, fallback string) string {
+	if d.AssignedTo == nil || d.AssignedTo.Name == "" {
+		return fallback
+	}
+	return d.AssignedTo.Name
+}
 
 func dealStage(d client.Deal) string {
 	if d.Stage == nil {

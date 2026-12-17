@@ -3,9 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
-	"strconv"
 
 	"github.com/Basa-Futura/basa-cli/internal/fail"
 )
@@ -45,9 +43,13 @@ type Deal struct {
 		// team's contacts, or the caller cannot see the team's contacts.
 		ContactID *string `json:"contact_id"`
 	} `json:"counterparty"`
-	AssignedTo *string `json:"assigned_to"`
-	SentAt     *string `json:"sent_at"`
-	UpdatedAt  *string `json:"updated_at"`
+	// An object rather than a bare name so the person can gain an id later
+	// without another breaking change. Null when nobody is assigned.
+	AssignedTo *struct {
+		Name string `json:"name"`
+	} `json:"assigned_to"`
+	SentAt    *string `json:"sent_at"`
+	UpdatedAt *string `json:"updated_at"`
 }
 
 // DealPage is one page of deals plus the paginator metadata, so the CLI can
@@ -73,9 +75,10 @@ type DealFilters struct {
 	// message. Collapsing the two returned a default page and reported it as
 	// success -- the same defect ProjectFilters.Archived describes.
 	Limit *int
-	// Page is the paginator page to fetch. Zero means the server's first, and
-	// only the page-walking helpers ever set it.
-	Page int
+	// Cursor is a NextCursor from an earlier page of the same listing, or ""
+	// for the first page. The server refuses one reused with other filters
+	// (cursor_mismatch); changing Limit between pages is allowed.
+	Cursor string
 }
 
 func (f DealFilters) query() url.Values {
@@ -89,20 +92,15 @@ func (f DealFilters) query() url.Values {
 	if f.Contact != "" {
 		q.Set("contact", f.Contact)
 	}
-	if f.Page > 0 {
-		q.Set("page", strconv.Itoa(f.Page))
-	}
 	// Any value the operator actually typed is forwarded, 0 and negatives
 	// included: the server's own 1-100 message is the right answer to an
 	// invalid page size, and dropping it here returned a default page and
 	// looked like success.
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 
-func (c *Client) Deals(ctx context.Context, teamID int64, filters DealFilters) (*DealPage, error) {
+func (c *Client) Deals(ctx context.Context, teamID string, filters DealFilters) (*DealPage, error) {
 	var envelope struct {
 		Data []Deal   `json:"data"`
 		Meta PageMeta `json:"meta"`
@@ -115,7 +113,7 @@ func (c *Client) Deals(ctx context.Context, teamID int64, filters DealFilters) (
 
 // DealsRaw returns the listing undecoded, so --json emits the API's own shape
 // including its paginator links rather than a re-serialized approximation.
-func (c *Client) DealsRaw(ctx context.Context, teamID int64, filters DealFilters) (json.RawMessage, error) {
+func (c *Client) DealsRaw(ctx context.Context, teamID string, filters DealFilters) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.dealsPath(teamID, filters), &raw); err != nil {
 		return nil, err
@@ -130,14 +128,14 @@ func (c *Client) DealsRaw(ctx context.Context, teamID int64, filters DealFilters
 // number here fails loudly rather than silently.
 const maxPageSize = 100
 
-// eachDealsPage fetches every page of a listing in order and hands each raw
-// body to visit. The first page's paginator metadata decides how many follow.
-func (c *Client) eachDealsPage(ctx context.Context, teamID int64, filters DealFilters, visit func(body []byte) error) error {
+// eachDealsPage fetches every page of a listing in order, following each
+// page's next_cursor until has_more is false, and hands each raw body to
+// visit. It starts from filters.Cursor, so a walk can resume mid-listing.
+func (c *Client) eachDealsPage(ctx context.Context, teamID string, filters DealFilters, visit func(body []byte) error) error {
 	pageSize := maxPageSize
 	filters.Limit = &pageSize
-	for page := 1; ; page++ {
-		filters.Page = page
-
+	seen := map[string]bool{}
+	for {
 		var raw json.RawMessage
 		if err := c.get(ctx, c.dealsPath(teamID, filters), &raw); err != nil {
 			return err
@@ -151,16 +149,29 @@ func (c *Client) eachDealsPage(ctx context.Context, teamID int64, filters DealFi
 		if err := visit(raw); err != nil {
 			return err
 		}
-		if page >= envelope.Meta.LastPage {
+
+		next := envelope.Meta.Next()
+		if next == "" {
 			return nil
 		}
+		// A cursor the walk has already followed would repeat pages forever.
+		// The server should never send one; if it does, stop and say so
+		// rather than spend the rate limit on a loop.
+		if seen[next] {
+			return fail.UsageHint(
+				"The server sent the same page twice while basa was fetching every deal, so basa stopped.",
+				"This is not something you can fix — report it with the command you ran.",
+			)
+		}
+		seen[next] = true
+		filters.Cursor = next
 	}
 }
 
 // DealsAll returns every deal the filters match, across all pages. The
 // paginator metadata is rewritten to describe the combined result, because
 // that is what the caller is now holding.
-func (c *Client) DealsAll(ctx context.Context, teamID int64, filters DealFilters) (*DealPage, error) {
+func (c *Client) DealsAll(ctx context.Context, teamID string, filters DealFilters) (*DealPage, error) {
 	all := &DealPage{Deals: []Deal{}}
 	err := c.eachDealsPage(ctx, teamID, filters, func(body []byte) error {
 		var envelope struct {
@@ -175,14 +186,14 @@ func (c *Client) DealsAll(ctx context.Context, teamID int64, filters DealFilters
 	if err != nil {
 		return nil, err
 	}
-	all.Meta = PageMeta{CurrentPage: 1, LastPage: 1, PerPage: len(all.Deals), Total: len(all.Deals)}
+	all.Meta = PageMeta{}
 	return all, nil
 }
 
 // DealsAllRaw is DealsAll for --json: every page's items spliced into one
 // envelope, each item byte-for-byte as the server sent it, so a field this
 // version knows nothing about still reaches the caller.
-func (c *Client) DealsAllRaw(ctx context.Context, teamID int64, filters DealFilters) (json.RawMessage, error) {
+func (c *Client) DealsAllRaw(ctx context.Context, teamID string, filters DealFilters) (json.RawMessage, error) {
 	items := []json.RawMessage{}
 	err := c.eachDealsPage(ctx, teamID, filters, func(body []byte) error {
 		var envelope struct {
@@ -197,17 +208,24 @@ func (c *Client) DealsAllRaw(ctx context.Context, teamID int64, filters DealFilt
 	if err != nil {
 		return nil, err
 	}
-	out, err := json.Marshal(struct {
-		Data []json.RawMessage `json:"data"`
-		Meta PageMeta          `json:"meta"`
-	}{items, PageMeta{CurrentPage: 1, LastPage: 1, PerPage: len(items), Total: len(items)}})
+	// The combined listing is a single last page: no cursor, nothing more,
+	// and no next link, in the shape every list answers with.
+	var envelope struct {
+		Data  []json.RawMessage `json:"data"`
+		Meta  PageMeta          `json:"meta"`
+		Links struct {
+			Next *string `json:"next"`
+		} `json:"links"`
+	}
+	envelope.Data = items
+	out, err := json.Marshal(envelope)
 	if err != nil {
 		return nil, fail.Wrap(fail.CodeUsage, "Could not assemble the combined listing.", err)
 	}
 	return out, nil
 }
 
-func (c *Client) Deal(ctx context.Context, teamID int64, id string) (*Deal, error) {
+func (c *Client) Deal(ctx context.Context, teamID string, id string) (*Deal, error) {
 	var envelope struct {
 		Data Deal `json:"data"`
 	}
@@ -217,7 +235,7 @@ func (c *Client) Deal(ctx context.Context, teamID int64, id string) (*Deal, erro
 	return &envelope.Data, nil
 }
 
-func (c *Client) DealRaw(ctx context.Context, teamID int64, id string) (json.RawMessage, error) {
+func (c *Client) DealRaw(ctx context.Context, teamID string, id string) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.dealPath(teamID, id), &raw); err != nil {
 		return nil, err
@@ -225,16 +243,16 @@ func (c *Client) DealRaw(ctx context.Context, teamID int64, id string) (json.Raw
 	return raw, nil
 }
 
-func (c *Client) dealsPath(teamID int64, filters DealFilters) string {
-	path := fmt.Sprintf("/api/v1/teams/%d/deals", teamID)
+func (c *Client) dealsPath(teamID string, filters DealFilters) string {
+	path := "/api/v1/teams/" + url.PathEscape(teamID) + "/deals"
 	if q := filters.query(); len(q) > 0 {
 		path += "?" + q.Encode()
 	}
 	return path
 }
 
-func (c *Client) dealPath(teamID int64, id string) string {
+func (c *Client) dealPath(teamID string, id string) string {
 	// The id is a Sqid from our own API, but escape it anyway rather than
 	// trusting the shape of a value that arrived on the command line.
-	return fmt.Sprintf("/api/v1/teams/%d/deals/%s", teamID, url.PathEscape(id))
+	return "/api/v1/teams/" + url.PathEscape(teamID) + "/deals/" + url.PathEscape(id)
 }

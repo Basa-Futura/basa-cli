@@ -3,9 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
-	"strconv"
 )
 
 // Project mirrors the fields of the projects endpoints that the CLI renders.
@@ -59,6 +57,9 @@ type ProjectFilters struct {
 	Search   string
 	// Pointer: see DealFilters.Limit.
 	Limit *int
+
+	// See DealFilters.Cursor.
+	Cursor string
 }
 
 func (f ProjectFilters) query() url.Values {
@@ -76,13 +77,11 @@ func (f ProjectFilters) query() url.Values {
 	// Pointer for the same reason as DealFilters: an out-of-range value, 0
 	// included, is the operator asking for something invalid, and the server
 	// owns that message.
-	if f.Limit != nil {
-		q.Set("per_page", strconv.Itoa(*f.Limit))
-	}
+	pageQuery(q, f.Limit, f.Cursor)
 	return q
 }
 
-func (c *Client) Projects(ctx context.Context, teamID int64, filters ProjectFilters) (*ProjectPage, error) {
+func (c *Client) Projects(ctx context.Context, teamID string, filters ProjectFilters) (*ProjectPage, error) {
 	var envelope struct {
 		Data []Project `json:"data"`
 		Meta PageMeta  `json:"meta"`
@@ -93,7 +92,7 @@ func (c *Client) Projects(ctx context.Context, teamID int64, filters ProjectFilt
 	return &ProjectPage{Projects: envelope.Data, Meta: envelope.Meta}, nil
 }
 
-func (c *Client) ProjectsRaw(ctx context.Context, teamID int64, filters ProjectFilters) (json.RawMessage, error) {
+func (c *Client) ProjectsRaw(ctx context.Context, teamID string, filters ProjectFilters) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.projectsPath(teamID, filters), &raw); err != nil {
 		return nil, err
@@ -101,7 +100,7 @@ func (c *Client) ProjectsRaw(ctx context.Context, teamID int64, filters ProjectF
 	return raw, nil
 }
 
-func (c *Client) Project(ctx context.Context, teamID int64, id string) (*Project, error) {
+func (c *Client) Project(ctx context.Context, teamID string, id string) (*Project, error) {
 	var envelope struct {
 		Data Project `json:"data"`
 	}
@@ -111,7 +110,7 @@ func (c *Client) Project(ctx context.Context, teamID int64, id string) (*Project
 	return &envelope.Data, nil
 }
 
-func (c *Client) ProjectRaw(ctx context.Context, teamID int64, id string) (json.RawMessage, error) {
+func (c *Client) ProjectRaw(ctx context.Context, teamID string, id string) (json.RawMessage, error) {
 	var raw json.RawMessage
 	if err := c.get(ctx, c.projectPath(teamID, id), &raw); err != nil {
 		return nil, err
@@ -119,8 +118,8 @@ func (c *Client) ProjectRaw(ctx context.Context, teamID int64, id string) (json.
 	return raw, nil
 }
 
-func (c *Client) projectsPath(teamID int64, filters ProjectFilters) string {
-	path := fmt.Sprintf("/api/v1/teams/%d/projects", teamID)
+func (c *Client) projectsPath(teamID string, filters ProjectFilters) string {
+	path := "/api/v1/teams/" + url.PathEscape(teamID) + "/projects"
 	if q := filters.query(); len(q) > 0 {
 		path += "?" + q.Encode()
 	}
@@ -132,6 +131,6 @@ func (c *Client) projectsPath(teamID int64, filters ProjectFilters) string {
 // web's URLs use, and answers anything that cannot name a project with a 404 —
 // so a client-side well-formedness check would only duplicate a server rule
 // and risk disagreeing with it.
-func (c *Client) projectPath(teamID int64, id string) string {
-	return fmt.Sprintf("/api/v1/teams/%d/projects/%s", teamID, url.PathEscape(id))
+func (c *Client) projectPath(teamID string, id string) string {
+	return "/api/v1/teams/" + url.PathEscape(teamID) + "/projects/" + url.PathEscape(id)
 }

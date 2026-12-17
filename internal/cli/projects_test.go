@@ -28,7 +28,7 @@ const projectsBody = `{"data":[
    "external_name":null,"brand":{"name":"Acme"},
    "archived":false,"type":"social","outreach_gate_required":false,
    "created_at":"2026-07-01T12:00:00+00:00","updated_at":"2026-08-17T09:30:00+00:00"}
-],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":2}}`
+],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 
 // projectsAPI routes /me and the projects endpoints, recording the last query
 // so tests can assert filters reached the server.
@@ -208,7 +208,7 @@ func TestProjectsListPassesItsFilters(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, want 0", code)
 	}
-	for _, want := range []string{"archived=all", "search=northwind", "per_page=3"} {
+	for _, want := range []string{"archived=all", "search=northwind", "limit=3"} {
 		if !strings.Contains(query, want) {
 			t.Errorf("%q did not reach the server, query was %q", want, query)
 		}
@@ -309,8 +309,8 @@ func TestProjectsListForwardsAnOutOfRangeLimit(t *testing.T) {
 
 	_, _, _ = h.run("projects", "list", "--limit", "-1", "--env", "local")
 
-	if !strings.Contains(query, "per_page=-1") {
-		t.Errorf("per_page=-1 should reach the server, got query %q", query)
+	if !strings.Contains(query, "limit=-1") {
+		t.Errorf("limit=-1 should reach the server, got query %q", query)
 	}
 }
 
@@ -334,7 +334,8 @@ func TestProjectsListJSONEmitsTheAPIShape(t *testing.T) {
 			OutreachGateRequired bool    `json:"outreach_gate_required"`
 		} `json:"data"`
 		Meta struct {
-			Total int `json:"total"`
+			HasMore    *bool   `json:"has_more"`
+			NextCursor *string `json:"next_cursor"`
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
@@ -350,8 +351,8 @@ func TestProjectsListJSONEmitsTheAPIShape(t *testing.T) {
 	if payload.Data[1].ExternalName != nil {
 		t.Errorf("null external_name should survive as null, got %q", *payload.Data[1].ExternalName)
 	}
-	if payload.Meta.Total != 2 {
-		t.Errorf("meta.total did not survive: %d", payload.Meta.Total)
+	if payload.Meta.HasMore == nil || *payload.Meta.HasMore {
+		t.Errorf("meta.has_more did not survive as false: %+v", payload.Meta)
 	}
 }
 
@@ -375,7 +376,7 @@ func TestProjectsListRejectsAStrayArgument(t *testing.T) {
 }
 
 func TestProjectsListSaysSoWhenEmpty(t *testing.T) {
-	empty := `{"data":[],"meta":{"current_page":1,"last_page":1,"per_page":25,"total":0}}`
+	empty := `{"data":[],"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}}`
 	h := newHarness(t, projectsAPI(meWith("Acme Agency"), empty, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
@@ -390,13 +391,13 @@ func TestProjectsListSaysSoWhenEmpty(t *testing.T) {
 }
 
 func TestProjectsListWarnsWhenTruncated(t *testing.T) {
-	truncated := strings.Replace(projectsBody, `"total":2`, `"total":31`, 1)
+	truncated := strings.Replace(projectsBody, `"meta":{"next_cursor":null,"has_more":false},"links":{"next":null}`, `"meta":{"next_cursor":"eyJpZCI6NDB9","has_more":true},"links":{"next":"http://x/next"}`, 1)
 	h := newHarness(t, projectsAPI(meWith("Acme Agency"), truncated, nil))
 	t.Setenv(config.EnvVarToken, "42|token")
 
 	_, stderr, _ := h.run("projects", "list", "--env", "local")
 
-	if !strings.Contains(stderr, "of 31") {
+	if !strings.Contains(stderr, "There are more. Next: --cursor eyJpZCI6NDB9") {
 		t.Errorf("should warn that more exist, got:\n%s", stderr)
 	}
 }
@@ -538,8 +539,8 @@ func TestProjectsListForwardsAnExplicitZeroLimit(t *testing.T) {
 
 	_, _, _ = h.run("projects", "list", "--limit", "0", "--env", "local")
 
-	if !strings.Contains(query, "per_page=0") {
-		t.Errorf("per_page=0 should reach the server, got query %q", query)
+	if !strings.Contains(query, "limit=0") {
+		t.Errorf("limit=0 should reach the server, got query %q", query)
 	}
 }
 
@@ -550,7 +551,7 @@ func TestProjectsListOmitsAnUnsetLimit(t *testing.T) {
 
 	_, _, _ = h.run("projects", "list", "--env", "local")
 
-	if strings.Contains(query, "per_page") {
-		t.Errorf("an unset --limit should send no per_page, got query %q", query)
+	if strings.Contains(query, "limit") {
+		t.Errorf("an unset --limit should send no limit, got query %q", query)
 	}
 }

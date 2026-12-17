@@ -83,21 +83,41 @@ func (w *Writer) Table(t Table) error {
 	return tw.Flush()
 }
 
-// Error reports a failure. The human sentence and its hint go to stderr; in
-// JSON mode a machine-readable object also goes to stdout so a piped consumer
-// gets structured output on the failure path rather than an empty stream.
-func (w *Writer) Error(msg, hint string) {
-	fmt.Fprintln(w.Err, msg)
-	if hint != "" {
-		fmt.Fprintln(w.Err, hint)
+// Failure is what the error path reports: the sentence, what to do about it,
+// and — when the server answered — its reason code and request id.
+type Failure struct {
+	Message   string
+	Hint      string
+	Reason    string
+	RequestID string
+}
+
+// Error reports a failure. The human sentence and its hint go to stderr, then
+// the server's request id, which is what Basa support needs to find the
+// request in its logs. In JSON mode a machine-readable object also goes to
+// stdout so a piped consumer gets structured output on the failure path rather
+// than an empty stream; it carries the API's reason code too, for a script to
+// branch on.
+func (w *Writer) Error(f Failure) {
+	fmt.Fprintln(w.Err, f.Message)
+	if f.Hint != "" {
+		fmt.Fprintln(w.Err, f.Hint)
+	}
+	if f.RequestID != "" {
+		fmt.Fprintf(w.Err, "Request id: %s\n", f.RequestID)
 	}
 
 	if w.JSON {
+		body := map[string]string{"message": f.Message, "hint": f.Hint}
+		if f.Reason != "" {
+			body["reason"] = f.Reason
+		}
+		if f.RequestID != "" {
+			body["request_id"] = f.RequestID
+		}
 		enc := json.NewEncoder(w.Out)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(map[string]any{
-			"error": map[string]string{"message": msg, "hint": hint},
-		})
+		_ = enc.Encode(map[string]any{"error": body})
 	}
 }
 

@@ -55,7 +55,7 @@ func (s *addServer) handler(w http.ResponseWriter, r *http.Request) {
 		s.contentType = r.Header.Get("Content-Type")
 		s.sent = string(raw)
 		if s.status == http.StatusCreated {
-			w.Header().Set("Location", "/api/v1/teams/7/contacts/"+newID)
+			w.Header().Set("Location", "/api/v1/teams/Xz4mP/contacts/"+newID)
 		}
 		w.WriteHeader(s.status)
 		_, _ = w.Write([]byte(s.body))
@@ -94,7 +94,7 @@ func TestContactsAddSendsWhoToAddAndPrintsTheNewContact(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if s.path != "/api/v1/teams/7/contacts" {
+	if s.path != "/api/v1/teams/Xz4mP/contacts" {
 		t.Errorf("path = %q, want the team's contacts", s.path)
 	}
 	if want := `{"email":"lia@example.com","handle":"liamendes","name":"Lia Mendes","platform":"instagram"}`; s.sent != want {
@@ -258,7 +258,7 @@ func TestContactsAddRefusedByRole(t *testing.T) {
 func TestContactsAddAgainstAServerWithoutAdding(t *testing.T) {
 	h, s := addHarness(t)
 	s.status = http.StatusMethodNotAllowed
-	s.body = `{"message":"The POST method is not supported for route api/v1/teams/7/contacts. Supported methods: GET, HEAD."}`
+	s.body = `{"message":"The POST method is not supported for route api/v1/teams/Xz4mP/contacts. Supported methods: GET, HEAD."}`
 
 	_, stderr, code := h.run("contacts", "add", "--name", "Lia Mendes", "--email", "lia@example.com", "--env", "local")
 

@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,11 +51,38 @@ func New(env, baseURL, token string, envNamed bool) *Client {
 const maxReplyBytes = 16 << 20
 
 // PageMeta is the paginator metadata every listing answers with.
+// PageMeta is the cursor paginator every list answers with. There is no total
+// and no page number: a list is read forward only, by sending NextCursor back
+// as ?cursor= until HasMore is false.
 type PageMeta struct {
-	CurrentPage int `json:"current_page"`
-	LastPage    int `json:"last_page"`
-	PerPage     int `json:"per_page"`
-	Total       int `json:"total"`
+	// NextCursor is opaque: pass it back exactly as received. Null on the last
+	// page.
+	NextCursor *string `json:"next_cursor"`
+	HasMore    bool    `json:"has_more"`
+}
+
+// Next is the cursor for the following page, or "" when this is the last.
+// Both fields are read, so a server that says has_more with no cursor cannot
+// send a caller round in a loop on the first page.
+func (m PageMeta) Next() string {
+	if !m.HasMore || m.NextCursor == nil {
+		return ""
+	}
+	return *m.NextCursor
+}
+
+// pageQuery adds the two paginator parameters every list takes. Limit is a
+// pointer so that a typed --limit 0 reaches the server and its own message
+// answers it, rather than being folded into the default page size and
+// reported as success. page and per_page are never sent: the server refuses
+// both with a 422.
+func pageQuery(q url.Values, limit *int, cursor string) {
+	if limit != nil {
+		q.Set("limit", strconv.Itoa(*limit))
+	}
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
 }
 
 func (c *Client) get(ctx context.Context, path string, into any) error {

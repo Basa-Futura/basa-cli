@@ -216,6 +216,7 @@ ID                                    NAME             BRAND              TYPE  
 | `--archived` | `false` for active only (the default), `true` for archived only, `all` for both |
 | `--search` | Only projects whose name, or whose brand's name, contains this |
 | `--limit`, `-n` | How many to show, 1–100 (default 25) |
+| `--cursor` | Continue from where the previous page ended: copy it from the `Next:` line |
 
 Columns that would say the same thing on every row are said once in the heading instead — so a page
 that is all one brand loses the **BRAND** column and names the brand above the table, and the
@@ -261,6 +262,7 @@ when you want the answer a colleague sees in the browser.
 | `--project` | Only this project (a project id) |
 | `--contact` | Only deals with this contact (an id from `basa contacts list`) |
 | `--limit`, `-n` | How many to show, 1–100 (default 25) |
+| `--cursor` | Continue from where the previous page ended: copy it from the `Next:` line |
 | `--all` | Every page, not just the first. Cannot be combined with `--limit` |
 
 ```bash
@@ -277,7 +279,12 @@ deal's **Contact** id, so you can go from a deal to `basa contacts show` and bac
 available" when the person isn't one of your team's contacts, or you can't see the team's contacts.
 
 If more deals match than are shown, it says so — a partial list is never left looking complete — and
-`--all` fetches the rest, walking every page at the server's largest page size.
+`--all` fetches the rest, following the server's cursor page after page at its largest page size.
+
+**Every list is read forward, a page at a time.** There is no page number and no total: when there
+is more, it says `There are more. Next: --cursor …`, with nothing after the cursor so it can be
+copied as it stands, and running the same command with that `--cursor` shows the next page. Keep the other filters as they were (`--limit` may change);
+a cursor used with different ones is refused, and so is one that was not copied whole.
 
 ### Contracts
 
@@ -294,6 +301,7 @@ EfhxL  Ready for Signature  Spring Campaign agreement  Sam Rivera  VqXmZ  2026-0
 |---|---|
 | `--status` | `draft`, `ready_for_signature`, `signed`, `declined`, `voided` |
 | `--limit`, `-n` | How many to show, 1–100 (default 25) |
+| `--cursor` | Continue from where the previous page ended: copy it from the `Next:` line |
 
 A contract in the **DEAL** column reading `standalone` is not missing data — it is a contract created
 without a deal attached, which is a normal shape.
@@ -308,7 +316,8 @@ staging · Acme Agency
 ID                                    NAME        EMAIL            PLATFORMS                     TAGS                           UPDATED
 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10  Ana Souza   ana@example.com  instagram 48.2K, tiktok 1.3M  Region: LATAM, Tier: Priority  2026-10-21
 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a11  Sam Rivera  —                —                             —                              2026-10-20
-Showing 1–2 of 30. Next: --page 2. Or narrow it with --search, --project or --tag.
+There are more. Next: --cursor eyJuIjoiU2FtIn0
+Or narrow it with --search, --project or --tag.
 ```
 
 | Flag | Effect |
@@ -319,7 +328,7 @@ Showing 1–2 of 30. Next: --page 2. Or narrow it with --search, --project or --
 | `--sort-by` | `name` (the default), `email` or `updated_at` |
 | `--sort-order` | `asc` (the default) or `desc` |
 | `--limit`, `-n` | How many per page, 1–100 (default 25) |
-| `--page` | Which page |
+| `--cursor` | Continue from where the previous page ended: copy it from the `Next:` line |
 
 `basa contacts show <id>` adds every platform in full (handle, followers, engagement) and your team's
 notes.
@@ -452,6 +461,7 @@ ID                                    WHEN        TYPE             MESSAGE
 | `--read` | `false` for unread (the default), `true` for read only, `all` for both |
 | `--sort-order` | `desc` newest first (the default), or `asc` |
 | `--limit`, `-n` | How many to show, 1–100 (default 25) |
+| `--cursor` | Continue from where the previous page ended: copy it from the `Next:` line |
 
 Three things worth knowing:
 
@@ -493,7 +503,7 @@ Marked unread.
 keeps the time it was first read. `read --all` marks every unread notification up to the newest one
 when it starts, so one that arrives meanwhile stays unread; a script that listed the feed earlier can
 pass the `created_at` of the newest one it showed with `--until`. With `--json`, `read --all` prints
-`{"updated": n}`. There is no `unread --all`.
+`{"data": {"updated": n}}`. There is no `unread --all`.
 
 It needs **Edit** ticked on the **Notifications** row when you log in (or, for `BASA_TOKEN`, when you
 create the token); without it, `basa` says so and exits `3`.
@@ -513,7 +523,7 @@ $ basa contacts list --tag k3Xq9 -e staging
 ```
 
 Tags and their types are made and renamed in team settings in the web app; `basa` only reads them.
-`--limit` and `--page` page through a long list. It needs **View** ticked on the **Tags** row, and
+`--limit` sets the page size, and `--cursor` continues from the `Next:` line when there are more. It needs **View** ticked on the **Tags** row, and
 so does `contacts list --tag`.
 
 ### Search
@@ -528,8 +538,9 @@ TYPE      ID                                    TEAM         TITLE              
 project   0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f  Acme Agency  Acme Spring Launch          Acme Beverages      —
 deal      K3mQz                                 Acme Agency  Dana Reed                   Acme Spring Launch  Outreach Sent
 contract  Xq7Lp                                 Northwind    Acme Partnership Agreement  —                   Ready for Signature
-Showing 1–3 of 87. Next: --page 2. Or narrow it with --type or --team.
-Show one: basa projects show 0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f --env staging --team 7
+There are more. Next: --cursor eyJvIjozfQ
+Or narrow it with --type or --team.
+Show one: basa projects show 0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f --env staging --team Xz4mP
 ```
 
 Several words are one term, so `basa search dana reed` needs no quotes.
@@ -539,7 +550,7 @@ Several words are one term, so `basa search dana reed` needs no quotes.
 | `--type` | Only these: `project`, `deal`, `contract` (comma-separated, or repeat the flag) |
 | `--team`, `-t` | Only this team, matched the way every other command matches it |
 | `--limit`, `-n` | How many per page, 1–50 (default 25) |
-| `--page` | Which page |
+| `--cursor` | Continue from where the previous page ended: copy it from the `Next:` line |
 
 What to know:
 
@@ -554,15 +565,16 @@ recently updated first. The order is the server's and is stable from page to pag
 **Each row names its team,** because the same name can exist in two of them, and the `Show one:` line
 is the command to open the first result, ready to copy.
 
-**Its own rate limit.** Search allows 30 a minute, on top of the 60 every request shares. If the server
-times a search out, `basa` says to try again rather than to report it.
+**Its own rate limit.** Search allows 30 a minute per token and 60 across your account, on top of
+the limits every request shares. If the server times a search out, `basa` says to try again rather than to report it.
 
 **It searches only what your token can view.** A token that cannot view deals, say, is not refused:
 deals are left out, and `basa` says so above the results rather than let "Nothing matched" suggest
 they were searched.
 
-`--json` returns the server's payload untouched: `meta.counts` per type and `meta.teams`, the team ids
-that were actually searched. A type missing from `meta.counts` was not searched.
+`--json` returns the server's payload untouched: `meta.counts` per type, `meta.teams`, the team ids
+that were actually searched, and the cursor paginator. A type missing from `meta.counts` was not
+searched.
 
 ### A note on ids
 
@@ -610,8 +622,11 @@ person.
 
 ## Rate limits
 
-The API allows **60 requests a minute, per token**. Past that it refuses, and `basa` exits `1` telling
-you how long to wait:
+The API allows **60 requests a minute, per token**, and **120 a minute across all of your account's
+tokens together**. Search has its own, smaller budget on top (see [Search](#search)). Another token of
+yours, such as a script, draws on the shared budget too, so you can be refused before this token
+reaches 60.
+Past either limit the server refuses, and `basa` exits `1` telling you how long to wait:
 
 ```
 Too many requests.

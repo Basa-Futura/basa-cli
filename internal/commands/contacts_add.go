@@ -135,7 +135,9 @@ func addNotice(deps *Deps, created bool, id string) {
 }
 
 // addError words the two refusals only `add` can name the fix for.
-func addError(err error, env string, named bool) error {
+func addError(err error, env string, named bool) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	switch {
 	case errors.Is(err, fail.ErrNotOffered):
 		return fail.UsageHint(
@@ -143,7 +145,7 @@ func addError(err error, env string, named bool) error {
 			"It needs a newer Basa server; the web's Talent Network can add the contact.",
 		)
 
-	// missing_ability is the route's check, denied.token-scope the policy's;
+	// missing_ability is the route's check, token_scope the policy's;
 	// for a write both mean the token was not given it.
 	case errors.Is(err, fail.ErrMissingAbility), errors.Is(err, fail.ErrTokenScope):
 		return tokenCannot(env, named, "add contacts", "Add", "Contacts")

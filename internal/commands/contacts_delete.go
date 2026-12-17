@@ -141,7 +141,9 @@ func confirmRemoval(in io.Reader, out io.Writer, name, email, team string) bool 
 // deleteError words the refusals `delete` can name the fix for. A 404 is the
 // same whether the id is another team's, made up, or removed already (by this
 // command or anyone else, between basa's read and its DELETE included).
-func deleteError(err error, env string, named bool, team, id string) error {
+func deleteError(err error, env string, named bool, team, id string) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	switch {
 	case errors.Is(err, fail.ErrNotOffered):
 		return fail.UsageHint(

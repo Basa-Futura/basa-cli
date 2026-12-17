@@ -27,8 +27,12 @@ func (c *Client) MeRaw(ctx context.Context) (json.RawMessage, error) {
 }
 
 // Me mirrors the fields of GET /api/v1/me that the CLI renders.
+//
+// Every id in it is an opaque string (API changelog 2026-12-04). Store and
+// send them back exactly as received; the integer ids of earlier servers now
+// answer 404.
 type Me struct {
-	ID    int64  `json:"id"`
+	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Email string `json:"email"`
 	Teams []Team `json:"teams"`
@@ -40,7 +44,7 @@ type Me struct {
 }
 
 type Team struct {
-	ID       int64  `json:"id"`
+	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Personal bool   `json:"personal"`
 	Disabled bool   `json:"disabled"`

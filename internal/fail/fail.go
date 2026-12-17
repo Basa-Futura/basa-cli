@@ -33,9 +33,20 @@ const (
 // Error carries a human sentence, the hint telling the operator what to do
 // next, and the exit code the process should end with.
 type Error struct {
-	Code  int
-	Msg   string
-	Hint  string
+	Code int
+	Msg  string
+	Hint string
+
+	// Reason is the API's stable snake_case code for an error the server
+	// answered (`team_disabled`, `token_scope`), or "" for one basa raised
+	// itself. Commands branch on it; nobody reads it as prose.
+	Reason string
+
+	// RequestID is the server's id for the request that failed, which Basa
+	// support can find in its logs. "" when no server was reached, or it sent
+	// none.
+	RequestID string
+
 	cause error
 }
 
@@ -79,6 +90,43 @@ func HintOf(err error) string {
 	}
 	return ""
 }
+
+// ReasonOf returns the API's reason code for an error the server answered, or
+// "" for any other error.
+func ReasonOf(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Reason
+	}
+	return ""
+}
+
+// RequestIDOf returns the server's request id for an error it answered, or "".
+func RequestIDOf(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.RequestID
+	}
+	return ""
+}
+
+// Reason codes the CLI branches on, as the API's error envelope names them.
+// The full list lives in the API guide (errors.md); a code not listed here is
+// handled by its HTTP status, as the guide asks, so the server can add codes
+// without breaking this client.
+const (
+	ReasonAPIAccessDisabled = "api_access_disabled"
+	ReasonMissingAbility    = "missing_ability"
+	ReasonTokenScope        = "token_scope"
+	ReasonTeamDisabled      = "team_disabled"
+	ReasonTeamPermission    = "team_permission"
+	ReasonExplicitOverride  = "explicit_override"
+	ReasonTeamMembership    = "team_membership"
+	ReasonStaleVersion      = "stale_version"
+	ReasonIfMatchRequired   = "if_match_required"
+	ReasonCursorInvalid     = "cursor_invalid"
+	ReasonCursorMismatch    = "cursor_mismatch"
+)
 
 // Usage is for "you typed something wrong".
 func Usage(msg string) *Error {
@@ -201,6 +249,17 @@ func ServerError(env string, status int) *Error {
 	}
 }
 
+// ServerErrorWithID is ServerError when the server named the request: the id
+// is what support needs, so the hint asks for it instead of the time.
+func ServerErrorWithID(env string, status int, requestID string) *Error {
+	e := ServerError(env, status)
+	if requestID != "" {
+		e.Hint = "This is not something you can fix — report it with the request id below."
+		e.RequestID = requestID
+	}
+	return e
+}
+
 // ErrGatewayTimeout is the cause carried by GatewayTimeout, so a command that
 // can do something about a slow request (search can ask for less) can tell it
 // apart from other failures with errors.Is.
@@ -237,17 +296,17 @@ func StaleVersion(msg, hint string) *Error {
 // or token, which the command that sent the request can name.
 var ErrMissingAbility = errors.New("missing ability")
 
-// ErrTokenScope is the cause of a 403 whose reason is denied.token-scope: a
+// ErrTokenScope is the cause of a 403 whose reason is token_scope: a
 // policy refused the request because of what the token was granted, such as a
 // filter that reads another kind of record the token cannot read.
 var ErrTokenScope = errors.New("token scope")
 
-// ErrTeamRole is the cause of a 403 whose reason is denied.team-permission or
-// denied.explicit-override: the caller's role or a per-user override on the
+// ErrTeamRole is the cause of a 403 whose reason is team_permission or
+// explicit_override: the caller's role or a per-user override on the
 // team refused it. Only someone on the team can change that.
 var ErrTeamRole = errors.New("team role")
 
-// ErrTeamDisabled is the cause of a 403 whose reason is denied.team-disabled.
+// ErrTeamDisabled is the cause of a 403 whose reason is team_disabled.
 var ErrTeamDisabled = errors.New("team disabled")
 
 // ErrNotOffered is the cause of a 405: the server routes the path but not the

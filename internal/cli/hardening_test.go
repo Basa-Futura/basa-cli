@@ -68,8 +68,8 @@ func TestATruncatedReplyIsAnErrorNotAResult(t *testing.T) {
 // no-guessing rule exists to prevent. The ambiguity has to reach the operator
 // with ids to choose from.
 func TestTwoTeamsWithOneNameIsAmbiguousNotAGuess(t *testing.T) {
-	const twins = `{"data":{"id":42,"name":"Dana Reed","email":"dana@example.test",
-	  "teams":[{"id":7,"name":"Acme Agency","personal":false},{"id":8,"name":"Acme Agency","personal":false}],
+	const twins = `{"data":{"id":"bR8kT","name":"Dana Reed","email":"dana@example.test",
+	  "teams":[{"id":"Xz4mP","name":"Acme Agency","personal":false},{"id":"Hb2Rt","name":"Acme Agency","personal":false}],
 	  "token":{"name":"basa-cli","abilities":["read"],"expires_at":null}}}`
 
 	h := newHarness(t, func(w http.ResponseWriter, r *http.Request) {
@@ -86,15 +86,15 @@ func TestTwoTeamsWithOneNameIsAmbiguousNotAGuess(t *testing.T) {
 	if code == 0 {
 		t.Fatal("an ambiguous team name must not exit 0")
 	}
-	for _, want := range []string{"more than one", "(7)", "(8)"} {
+	for _, want := range []string{"more than one", "(Xz4mP)", "(Hb2Rt)"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("should name both teams with ids, missing %q:\n%s", want, stderr)
 		}
 	}
 
 	// An id is never ambiguous.
-	if _, stderr, code := h.run("deals", "list", "--env", "local", "--team", "8"); code != 0 {
-		t.Fatalf("--team 8 should resolve, got exit %d:\n%s", code, stderr)
+	if _, stderr, code := h.run("deals", "list", "--env", "local", "--team", "Hb2Rt"); code != 0 {
+		t.Fatalf("--team Hb2Rt should resolve, got exit %d:\n%s", code, stderr)
 	}
 }
 
