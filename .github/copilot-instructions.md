@@ -106,19 +106,28 @@ docs/INSTALL.md     install, upgrade, and why the repo is public
 - **Lists page by cursor.** Send `limit` and `cursor`, never `page` or `per_page` (the server
   answers those with a 422). A response carries `meta.next_cursor` and `meta.has_more`, and no
   total. Every list takes `--cursor` and ends with a "Next: --cursor …" line when there is more.
-  A loop over pages stops on a repeated cursor rather than spending the rate limit.
+  `deals list --all` walks every page and stops on a cursor it has already followed
+  (`internal/client/deals.go`), rather than spend the rate limit on a loop. Any new walk does
+  the same.
 - **Every refusal names its fix.** Every failure is one envelope:
   `{message, reason, hint?, errors?, request_id}`. `internal/client/errors.go` parses it once and
   maps it onto `fail` sentinels; the reason and request id ride on the `fail.Error`, and the error
   path prints "Request id: …" on stderr (and puts both in the `--json` error). The reason codes
   are constants in `internal/fail` (`Reason…`), spelled in snake_case:
-  - 403 `missing_ability` and `token_scope` → the token. The command names the consent grid's box
-    and row through `tokenCannot` ("tick Edit on the Contacts row"). Exit 3.
-  - 403 `team_permission` and `explicit_override` → the role; `team_disabled` → the team. Exit 4.
+  - Every 403 leaves the client as exit 4, with the server's message and hint, or a hint chosen
+    by reason (`forbiddenHint`).
+  - 403 `missing_ability` and `token_scope` → the token. A command that knows the consent grid's
+    box and row rewraps it through `tokenCannot` ("tick Edit on the Contacts row"), which makes it
+    exit 3, because the fix is a new token, not an administrator. A command that doesn't rewrap
+    it leaves it at 4.
+  - 403 `team_permission` and `explicit_override` → the role; `team_disabled` → the team;
+    `team_membership` → a team the caller isn't in (pick another with `--team`);
+    `api_access_disabled` → an administrator must enable API access. All exit 4.
   - 405 → the server predates the request: "does not offer … yet".
   - 400 `cursor_invalid` and `cursor_mismatch` → the operator's `--cursor`, with a hint. Any other
     400, and a 415, mean basa built the request wrong: "a bug in basa".
-  - 412 → `ErrStaleVersion`. 422 → the server's own message, every field's message when there are
+  - 412 → `ErrStaleVersion`. 428 (`if_match_required`) → "a bug in basa", since basa should have
+    sent `If-Match`. 422 → the server's own message, every field's message when there are
     several.
   A command words these for what it was doing, and keeps the server's reason and request id. A
   new `reason` gets a constant, a mapping and a test.
