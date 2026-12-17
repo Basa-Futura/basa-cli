@@ -28,9 +28,10 @@ func moreNotice(deps *Deps, meta client.PageMeta, alternatives ...string) {
 	if next == "" {
 		return
 	}
-	msg := "There are more. Next: --cursor " + next
+	// The cursor ends its line, with nothing after it: a full stop stuck to
+	// it would be copied with it, and the server refuses "c2." as a cursor.
+	deps.Out.Notice("There are more. Next: --cursor %s", next)
 	if len(alternatives) > 0 {
-		msg += ". Or " + strings.Join(alternatives, ", or ")
+		deps.Out.Notice("Or %s.", strings.Join(alternatives, ", or "))
 	}
-	deps.Out.Notice("%s.", msg)
 }

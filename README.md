@@ -282,8 +282,8 @@ If more deals match than are shown, it says so — a partial list is never left 
 `--all` fetches the rest, following the server's cursor page after page at its largest page size.
 
 **Every list is read forward, a page at a time.** There is no page number and no total: when there
-is more, the last line is `There are more. Next: --cursor …`, and running the same command with
-that `--cursor` shows the next page. Keep the other filters as they were (`--limit` may change);
+is more, it says `There are more. Next: --cursor …`, with nothing after the cursor so it can be
+copied as it stands, and running the same command with that `--cursor` shows the next page. Keep the other filters as they were (`--limit` may change);
 a cursor used with different ones is refused, and so is one that was not copied whole.
 
 ### Contracts
@@ -316,7 +316,8 @@ staging · Acme Agency
 ID                                    NAME        EMAIL            PLATFORMS                     TAGS                           UPDATED
 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10  Ana Souza   ana@example.com  instagram 48.2K, tiktok 1.3M  Region: LATAM, Tier: Priority  2026-10-21
 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a11  Sam Rivera  —                —                             —                              2026-10-20
-There are more. Next: --cursor eyJuIjoiU2FtIn0. Or narrow it with --search, --project or --tag.
+There are more. Next: --cursor eyJuIjoiU2FtIn0
+Or narrow it with --search, --project or --tag.
 ```
 
 | Flag | Effect |
@@ -537,7 +538,8 @@ TYPE      ID                                    TEAM         TITLE              
 project   0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f  Acme Agency  Acme Spring Launch          Acme Beverages      —
 deal      K3mQz                                 Acme Agency  Dana Reed                   Acme Spring Launch  Outreach Sent
 contract  Xq7Lp                                 Northwind    Acme Partnership Agreement  —                   Ready for Signature
-There are more. Next: --cursor eyJvIjozfQ. Or narrow it with --type or --team.
+There are more. Next: --cursor eyJvIjozfQ
+Or narrow it with --type or --team.
 Show one: basa projects show 0199c4e2-6f0b-7a51-9d3e-1c2b3a4d5e6f --env staging --team Xz4mP
 ```
 

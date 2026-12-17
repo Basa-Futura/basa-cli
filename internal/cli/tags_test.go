@@ -107,7 +107,7 @@ func TestTagsListPassesPagingAndSaysWhatIsNext(t *testing.T) {
 	if call.query.Has("page") || call.query.Has("per_page") {
 		t.Errorf("query %v carries the removed page paginator", call.query)
 	}
-	if want := "There are more. Next: --cursor eyJ0IjoyfQ.\n"; !strings.HasSuffix(stderr, want) {
+	if want := "There are more. Next: --cursor eyJ0IjoyfQ\n"; !strings.HasSuffix(stderr, want) {
 		t.Errorf("stderr = %q, want it to end %q", stderr, want)
 	}
 }

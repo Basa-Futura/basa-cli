@@ -84,7 +84,8 @@ func TestSearchRendersHitsInTheServersOrder(t *testing.T) {
 	wantErr := "" +
 		"local · \"acme\" · Acme Agency, Northwind\n" +
 		"87 hits · 3 projects · 72 deals · 12 contracts\n" +
-		"There are more. Next: --cursor eyJvIjozfQ. Or narrow it with --type or --team.\n" +
+		"There are more. Next: --cursor eyJvIjozfQ\n" +
+		"Or narrow it with --type or --team.\n" +
 		"Show one: basa projects show " + searchProjectID + " --env local --team Xz4mP\n"
 	if stderr != wantErr {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr, wantErr)
