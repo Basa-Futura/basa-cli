@@ -117,7 +117,9 @@ func runTagsList(ctx context.Context, deps *Deps, filters client.TagFilters) err
 // tagsListError words what the listing can name the fix for. The team came
 // from /me a moment ago, so a 404 is the route missing: a server from before
 // tags, as contactsListError reasons.
-func tagsListError(err error, env string, named bool) error {
+func tagsListError(err error, env string, named bool) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	switch {
 	case errors.Is(err, fail.ErrMissingAbility), errors.Is(err, fail.ErrTokenScope):
 		return tokenCannot(env, named, "view tags", "View", "Tags")

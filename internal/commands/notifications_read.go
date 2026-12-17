@@ -175,7 +175,9 @@ func runNotificationsReadAll(ctx context.Context, deps *Deps, until string) erro
 
 // readStateError words the refusals marking read can name the fix for. id is
 // "" for --all, which has no 404 of its own.
-func readStateError(err error, env string, named bool, id string) error {
+func readStateError(err error, env string, named bool, id string) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	switch {
 	case errors.Is(err, fail.ErrNotOffered):
 		return fail.UsageHint(

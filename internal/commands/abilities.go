@@ -123,12 +123,21 @@ func teamRefusal(env string, named bool, me *client.Me, team client.Team, abilit
 	)
 }
 
-// keepRequestID carries the server's request id from the refusal a command is
-// rewording onto the words it chose, so the "Request id:" line support asks
-// for survives the rewording.
-func keepRequestID(from error, to error) error {
+// fromServer carries what the server said about a failure — its reason code
+// and request id — from the error a command is rewording onto the words it
+// chose. The words are for the operator; the reason is what a --json script
+// branches on, and the request id is the "Request id:" line support asks for,
+// so neither may be lost to the rewording. Error-wording functions defer it
+// over their result, so every branch, including ones added later, keeps both.
+func fromServer(from error, to error) error {
 	var e *fail.Error
-	if errors.As(to, &e) && e.RequestID == "" {
+	if !errors.As(to, &e) {
+		return to
+	}
+	if e.Reason == "" {
+		e.Reason = fail.ReasonOf(from)
+	}
+	if e.RequestID == "" {
 		e.RequestID = fail.RequestIDOf(from)
 	}
 	return to

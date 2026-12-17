@@ -301,3 +301,66 @@ func TestContactsEditTokenRefusalSaysToGetATokenThatCanEdit(t *testing.T) {
 		})
 	}
 }
+
+// A command that rewords the server's refusal into its own words keeps what the
+// server said about it: the reason a --json script branches on and the request
+// id support asks for. Each case is a different command's rewording.
+func TestRewordedErrorsKeepTheReasonAndRequestID(t *testing.T) {
+	cases := []struct {
+		name       string
+		harness    func(t *testing.T, status int, body string) *harness
+		status     int
+		reason     string
+		args       []string
+		wantReason string
+	}{
+		{
+			name:    "contacts list --tag refused for the token",
+			harness: func(t *testing.T, s int, b string) *harness { h, _ := contactsHarness(t, s, b); return h },
+			status:  http.StatusForbidden, reason: "token_scope", wantReason: "token_scope",
+			args: []string{"contacts", "list", "--tag", "k3Xq9"},
+		},
+		{
+			name:    "tags list refused for the token",
+			harness: func(t *testing.T, s int, b string) *harness { h, _ := tagsHarness(t, s, b); return h },
+			status:  http.StatusForbidden, reason: "missing_ability", wantReason: "missing_ability",
+			args: []string{"tags", "list"},
+		},
+		{
+			name:    "tags list on a server without it",
+			harness: func(t *testing.T, s int, b string) *harness { h, _ := tagsHarness(t, s, b); return h },
+			status:  http.StatusNotFound, reason: "not_found", wantReason: "not_found",
+			args: []string{"tags", "list"},
+		},
+		{
+			name: "contacts edit refused for the token",
+			harness: func(t *testing.T, s int, b string) *harness {
+				h, srv := editHarness(t)
+				srv.patchStatus, srv.patchBody = s, b
+				return h
+			},
+			status: http.StatusForbidden, reason: "denied.token-scope", wantReason: "token_scope",
+			args: []string{"contacts", "edit", anaID, "--notes", "x"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := c.harness(t, c.status, `{"message":"Refused.","reason":"`+c.reason+`","request_id":"01JQRW"}`)
+
+			stdout, _, _ := h.run(append(c.args, "--env", "local", "--json")...)
+
+			var payload struct {
+				Error map[string]string `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+			}
+			if got := payload.Error["reason"]; got != c.wantReason {
+				t.Errorf("error.reason = %q, want %q", got, c.wantReason)
+			}
+			if got := payload.Error["request_id"]; got != "01JQRW" {
+				t.Errorf("error.request_id = %q, want 01JQRW", got)
+			}
+		})
+	}
+}

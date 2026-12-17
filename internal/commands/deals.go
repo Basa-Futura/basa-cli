@@ -390,9 +390,11 @@ func runDealsShow(ctx context.Context, deps *Deps, id string) error {
 // dealsListError words the refusal of --contact to a token without
 // contact.read, which the filter needs (web PR 705); anything else is as the
 // server said it. Refused by role instead, the server's words stand.
-func dealsListError(err error, env string, named bool, filters client.DealFilters) error {
+func dealsListError(err error, env string, named bool, filters client.DealFilters) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	if filters.Contact != "" && errors.Is(err, fail.ErrTokenScope) {
-		return keepRequestID(err, tokenCannot(env, named, "view contacts, so it cannot filter deals by contact", "View", "Contacts"))
+		return tokenCannot(env, named, "view contacts, so it cannot filter deals by contact", "View", "Contacts")
 	}
 	return err
 }

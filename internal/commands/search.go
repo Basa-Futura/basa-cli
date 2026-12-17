@@ -246,7 +246,9 @@ func runSearch(ctx context.Context, deps *Deps, filters client.SearchFilters) er
 // (x-do-orig-status: 503). The same term with --team or --type answered in
 // under a second. Asking for less is what the operator can do, so the hint
 // says that before "try again".
-func searchError(err error, env string) error {
+func searchError(err error, env string) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
 	if errors.Is(err, fail.ErrGatewayTimeout) {
 		return fail.UsageHint(
 			fmt.Sprintf("The %s environment took too long to search all of that (504).", env),
