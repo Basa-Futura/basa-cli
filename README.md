@@ -115,6 +115,7 @@ Run `basa` on its own at any time to see the available commands.
 | `basa contacts add` | Add someone to our talent network |
 | `basa contacts edit <id>` | Change our name, email or notes for someone |
 | `basa contacts delete <id>` | Take someone off our talent network |
+| `basa contacts tags <id>` | Add or remove a contact's tags (`--add`, `--remove`, `--set`, `--clear`) |
 | `basa search <term>` | Where is that project, deal or contract, by name |
 | `basa notifications list` | What is new for me |
 | `basa notifications show <id>` | The full text of one notification |
@@ -442,6 +443,29 @@ in (or, for `BASA_TOKEN`, when you create the token under API Tokens); without i
 and exits `3`. Only a team's owner and admins can remove contacts; for anyone else, `delete` names the
 team and exits `4`, and sends nothing.
 
+#### Tagging a contact
+
+`basa contacts tags <id>` puts your team's tags on a contact or takes them off, by the ids
+[`basa tags list`](#tags) gives. `--add` and `--remove` change the tags it has; `--set` replaces them
+all with the ones given, and `--clear` takes them all off. Each takes ids repeated or comma-separated.
+Other teams' tags on the same person never change.
+
+```
+$ basa contacts tags 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --add z1 --remove p7Lm2 -e staging
+Saved.
+...
+Tags         Category: Beauty (z1), Region: LATAM (k3Xq9)
+```
+
+`basa` reads the contact first. For `--add` and `--remove` it sends the version it read, so a change
+someone made in the meantime is never undone: nothing is saved, and `basa` says so. When the tags are
+already as asked, nothing is sent.
+
+**It needs Edit ticked, and a role that can manage the team's tags.** Tick **Edit** on the
+**Contacts** row; without it, `tags` says so and exits `3`. Managing the team's tags, not editing
+contacts, decides it on the team, so someone who can edit a contact can still be refused its tags:
+`basa` names the team and exits `4`.
+
 ### Notifications
 
 Your own feed. **Unread only by default**, which is the tab the web opens on, so an empty result
@@ -472,11 +496,11 @@ result.
 **Long messages are cut in the table**, marked with `…`. `basa notifications show <id>` and `--json`
 both carry the whole thing.
 
-**The feed says what happened, not what it happened to.** The API publishes the message text and no
-deal, contract or project id, so there is nothing here to paste into `basa deals show`. Read the
-sentence and look the deal up by name with [`basa search`](#search). This is a known gap rather than an oversight — linking a
-notification back to its subject is a disclosure decision, because a notification outlives your
-access to what it is about.
+**`show` says what a notification is about**, when you can still open it: its `About` row names the
+deal, contract or project, with the command that opens it, such as
+`basa contracts show zFwcw --team Hb2Rt`. A notification outlives your access to what it is about, so
+for one you can no longer open the row says `—`; read the sentence instead, and look it up by name
+with [`basa search`](#search).
 
 **A message can be hidden from a narrower token.** A notification about a deal, contract or project
 your token cannot view comes without its message, and the table says `hidden from this token`. A login or token

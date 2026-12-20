@@ -44,8 +44,9 @@ basa deals list --contact <contact id>. To find who is on a campaign, filter
 by project: basa contacts list --project <project id>.
 
 basa contacts add adds someone by name and email, basa contacts edit
-changes your team's name, email or notes for someone, and basa contacts
-delete takes someone off your team's list, after asking.`,
+changes your team's name, email or notes for someone, basa contacts tags
+adds or removes their tags, and basa contacts delete takes someone off your
+team's list, after asking.`,
 		Example: `  basa contacts list --env staging
   basa contacts list --env staging --search ana
   basa contacts list --env staging --project 9f2c1111-2222-3333-4444-555566667777
@@ -53,10 +54,11 @@ delete takes someone off your team's list, after asking.`,
   basa contacts show 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --env staging
   basa contacts add --name "Lia Mendes" --email lia@example.com --env staging
   basa contacts edit 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --notes "Prefers email." --env staging
+  basa contacts tags 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --add k3Xq9 --env staging
   basa contacts delete 9f3c2a4e-0d51-4b7e-9a6b-2f1c8e7d5a10 --env staging`,
 	}
 
-	cmd.AddCommand(newContactsListCmd(deps), newContactsShowCmd(deps), newContactsAddCmd(deps), newContactsEditCmd(deps), newContactsDeleteCmd(deps))
+	cmd.AddCommand(newContactsListCmd(deps), newContactsShowCmd(deps), newContactsAddCmd(deps), newContactsEditCmd(deps), newContactsDeleteCmd(deps), newContactsTagsCmd(deps))
 
 	return cmd
 }
