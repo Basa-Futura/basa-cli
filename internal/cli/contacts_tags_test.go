@@ -7,6 +7,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -570,5 +571,29 @@ func TestContactsTagsJSONWithNothingToChange(t *testing.T) {
 	}
 	if s.put() {
 		t.Error("sent a PUT, want none")
+	}
+}
+
+// --set with no ids, as a script's `--set "$TAGS"` gives when $TAGS is empty,
+// would take every tag off. That is what --clear says on purpose; --set
+// refuses instead, and sends nothing.
+func TestContactsTagsSetWithNoIDs(t *testing.T) {
+	for _, value := range []string{"", ",", " , "} {
+		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
+			s := &tagSetServer{putStatus: http.StatusOK, putBody: anaTaggedBody}
+			h := tagSetHarness(t, s)
+
+			_, stderr, code := h.run("contacts", "tags", anaID, "--set", value, "--env", "local")
+
+			if code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			if want := "--set needs at least one tag id; use --clear to take every tag off.\n"; stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
+			if s.put() {
+				t.Errorf("sent a PUT with %s, want none", s.sent)
+			}
+		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -96,7 +97,17 @@ func tagChangeFrom(cmd *cobra.Command, add, remove, set []string, clear bool) (t
 	if whole {
 		ids := []string{}
 		if !clear {
-			ids = unique(set)
+			// An empty --set, as `--set "$TAGS"` gives when $TAGS is empty,
+			// would take every tag off. Only --clear says that on purpose.
+			for _, id := range set {
+				if id = strings.TrimSpace(id); id != "" {
+					ids = append(ids, id)
+				}
+			}
+			if len(ids) == 0 {
+				return tagChange{}, fail.Usage("--set needs at least one tag id; use --clear to take every tag off.")
+			}
+			ids = unique(ids)
 		}
 		return tagChange{replace: true, set: ids}, nil
 	}
