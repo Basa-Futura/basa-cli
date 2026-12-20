@@ -115,7 +115,7 @@ func runNotificationsSetRead(ctx context.Context, deps *Deps, id string, read bo
 
 	deps.Out.Notice("%s", done)
 	return deps.Out.Data(nil, func(io.Writer) error {
-		return deps.Out.Record(notificationRecord(env, n))
+		return deps.Out.Record(notificationRecord(env, envWasNamed(deps), n))
 	})
 }
 

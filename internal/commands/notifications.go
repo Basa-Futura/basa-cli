@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -218,13 +219,13 @@ func runNotificationsShow(ctx context.Context, deps *Deps, id string) error {
 	}
 
 	return deps.Out.Data(nil, func(io.Writer) error {
-		return deps.Out.Record(notificationRecord(env, n))
+		return deps.Out.Record(notificationRecord(env, envWasNamed(deps), n))
 	})
 }
 
 // notificationRecord is one notification as `show`, `read` and `unread` print
 // it.
-func notificationRecord(env string, n *client.Notification) output.Record {
+func notificationRecord(env string, named bool, n *client.Notification) output.Record {
 	return output.Record{Fields: []output.Field{
 		{Key: "Environment", Value: env},
 		{Key: "Notification", Value: n.ID},
@@ -234,6 +235,7 @@ func notificationRecord(env string, n *client.Notification) output.Record {
 		// names a deal, contract or project the token cannot read (web PR
 		// 705), which "—", "not sent", would hide.
 		{Key: "Message", Value: derefOr(n.Message, withheldMessage)},
+		{Key: "About", Value: subjectOf(n, env, named)},
 		{Key: "Read", Value: yesNo(n.Read)},
 		// Only meaningful when it is read, and "—" beside Read: no would read
 		// as data the server failed to send rather than as nothing to send.
@@ -244,6 +246,35 @@ func notificationRecord(env string, n *client.Notification) output.Record {
 }
 
 // --- formatting ------------------------------------------------------------
+
+// subjectCommands are the groups that show each kind of subject.
+var subjectCommands = map[string]string{
+	"deal":     "deals",
+	"contract": "contracts",
+	"project":  "projects",
+}
+
+// subjectOf is what a notification is about, with the command that opens it.
+// "—" when the server sent none: there is no subject, or the caller cannot
+// open it. A kind this basa has no command for is still named, with its team.
+// The team is the opaque id --team takes, and --env is added when the
+// operator chose the environment (as search's hints do), so the command runs
+// as printed against the deployment the notification came from.
+func subjectOf(n *client.Notification, env string, named bool) string {
+	s := n.Subject
+	if s == nil || s.Type == "" || s.ID == "" {
+		return "—"
+	}
+	group, ok := subjectCommands[s.Type]
+	if !ok {
+		return fmt.Sprintf("%s %s on team %s", s.Type, s.ID, s.Team)
+	}
+	cmd := fmt.Sprintf("basa %s show %s", group, s.ID)
+	if named {
+		cmd += " --env " + env
+	}
+	return fmt.Sprintf("%s %s: %s --team %s", s.Type, s.ID, cmd, s.Team)
+}
 
 // readingOf names the slice of the feed being shown, in the operator's words
 // rather than the parameter's. A nil filter is the server's default.

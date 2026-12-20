@@ -126,6 +126,7 @@ const (
 	ReasonIfMatchRequired   = "if_match_required"
 	ReasonCursorInvalid     = "cursor_invalid"
 	ReasonCursorMismatch    = "cursor_mismatch"
+	ReasonValidationFailed  = "validation_failed"
 )
 
 // Usage is for "you typed something wrong".

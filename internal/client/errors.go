@@ -108,7 +108,8 @@ func (c *Client) mapStatus(status int, header http.Header, body []byte, apiErr A
 		return fail.StaleVersion(msg, hint)
 
 	case http.StatusPreconditionRequired:
-		// Every write this CLI sends carries If-Match, so a 428 means basa
+		// basa sends If-Match on every write that depends on a read, and
+		// none on the rest (a tag set), so a 428 means basa
 		// built the request wrong. Nothing the operator typed can fix it.
 		return fail.UsageHint(
 			"The server refused the edit because basa sent no version with it (428).",

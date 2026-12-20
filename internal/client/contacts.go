@@ -207,6 +207,79 @@ func (c *Client) updateContact(ctx context.Context, teamID string, id, version s
 	return r.body, nil
 }
 
+// SetContactTags sets which of the team's tags a contact carries, as a whole
+// set (web C5): tags left out are taken off, none takes them all off. ids are
+// tag ids as the API prints them. version, when not "", goes in If-Match, so
+// a set worked out from a read is refused (412, fail.ErrStaleVersion) if the
+// contact changed since; "" sends none, for a set that stands on its own.
+// The answer is the contact as it now stands.
+func (c *Client) SetContactTags(ctx context.Context, teamID, id, version string, ids []string) (*Contact, error) {
+	body, err := c.setContactTags(ctx, teamID, id, version, ids)
+	if err != nil {
+		return nil, err
+	}
+	var envelope struct {
+		Data Contact `json:"data"`
+	}
+	if err := decode(body, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope.Data, nil
+}
+
+// SetContactTagsRaw is SetContactTags for --json.
+func (c *Client) SetContactTagsRaw(ctx context.Context, teamID, id, version string, ids []string) (json.RawMessage, error) {
+	body, err := c.setContactTags(ctx, teamID, id, version, ids)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if err := decode(body, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func (c *Client) setContactTags(ctx context.Context, teamID, id, version string, ids []string) ([]byte, error) {
+	if ids == nil {
+		// `tags` must be a list: [] takes every tag off, and anything else,
+		// null or an object, is a 422 (changelog 2026-12-14).
+		ids = []string{}
+	}
+	payload, err := json.Marshal(struct {
+		Tags []string `json:"tags"`
+	}{ids})
+	if err != nil {
+		return nil, fail.Usagef("Could not build the request: %v", err)
+	}
+	var header http.Header
+	if version != "" {
+		header = http.Header{}
+		header.Set("If-Match", version)
+	}
+	r, err := c.do(ctx, http.MethodPut, c.contactPath(teamID, id)+"/tags", payload, header)
+	if err != nil {
+		return nil, err
+	}
+	return r.body, nil
+}
+
+// ContactWithVersion reads a contact with its ETag, for a write worked out
+// from what was read. The version is "" when the server sent none.
+func (c *Client) ContactWithVersion(ctx context.Context, teamID, id string) (*Contact, string, error) {
+	r, err := c.do(ctx, http.MethodGet, c.contactPath(teamID, id), nil, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	var envelope struct {
+		Data Contact `json:"data"`
+	}
+	if err := decode(r.body, &envelope); err != nil {
+		return nil, "", err
+	}
+	return &envelope.Data, r.header.Get("ETag"), nil
+}
+
 // ContactAdd is the body of a network add, keyed by API field (name, email,
 // platform, handle). Only the keys present are sent: what is missing or wrong
 // is the server's 422 to name, as with every other input this CLI forwards.
