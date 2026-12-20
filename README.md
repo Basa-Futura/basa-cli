@@ -498,7 +498,7 @@ both carry the whole thing.
 
 **`show` says what a notification is about**, when you can still open it: its `About` row names the
 deal, contract or project, with the command that opens it, such as
-`basa contracts show zFwcw --team Hb2Rt`. A notification outlives your access to what it is about, so
+`basa contracts show zFwcw --env staging --team Hb2Rt`. A notification outlives your access to what it is about, so
 for one you can no longer open the row says `—`; read the sentence instead, and look it up by name
 with [`basa search`](#search).
 

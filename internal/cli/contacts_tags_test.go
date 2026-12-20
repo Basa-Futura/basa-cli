@@ -41,6 +41,15 @@ type tagSetServer struct {
 	// PUT and every read after it are 404s.
 	goneAfterPut bool
 	gone         bool
+
+	noETag bool // the read carries no ETag
+
+	// readStatus answers the first read with readErr instead of the contact;
+	// rereadStatus answers every read after it so.
+	readStatus   int
+	readErr      string
+	rereadStatus int
+	reads        int
 }
 
 func (s *tagSetServer) handler(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +60,15 @@ func (s *tagSetServer) handler(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/api/v1/me"):
 		_, _ = w.Write([]byte(meWith("Acme Agency")))
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/teams/Xz4mP/contacts/"+anaID && !s.gone:
-		w.Header().Set("ETag", `"v1"`)
+		s.reads++
+		if status := map[bool]int{true: s.readStatus, false: s.rereadStatus}[s.reads == 1]; status != 0 {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(s.readErr))
+			return
+		}
+		if !s.noETag {
+			w.Header().Set("ETag", `"v1"`)
+		}
 		_, _ = w.Write([]byte(s.readBody))
 	case r.Method == http.MethodPut && r.URL.Path == "/api/v1/teams/Xz4mP/contacts/"+anaID+"/tags":
 		raw, _ := io.ReadAll(r.Body)
@@ -393,5 +410,146 @@ func TestContactsTagsSetSendsEachIDOnce(t *testing.T) {
 	}
 	if want := `{"tags":["z1","k3Xq9"]}`; s.sent != want {
 		t.Errorf("body = %s, want %s", s.sent, want)
+	}
+}
+
+// Without a version, --add and --remove would send a set that overwrites any
+// change made since the read. They refuse; --set, a whole set, goes ahead.
+func TestContactsTagsAddWithoutAVersion(t *testing.T) {
+	s := &tagSetServer{noETag: true}
+	h := tagSetHarness(t, s)
+
+	_, stderr, code := h.run("contacts", "tags", anaID, "--add", "z1", "--env", "local")
+
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	want := "The server sent no version with the contact, so basa cannot add or remove tags without risking someone else's change. Nothing was saved.\n" +
+		"Use --set with every tag it should have instead.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	if s.put() {
+		t.Error("sent a PUT, want none")
+	}
+}
+
+func TestContactsTagsSetWithoutAVersion(t *testing.T) {
+	s := &tagSetServer{noETag: true, putStatus: http.StatusOK, putBody: anaTaggedBody}
+	h := tagSetHarness(t, s)
+
+	_, stderr, code := h.run("contacts", "tags", anaID, "--set", "z1", "--env", "local")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	if s.sent != `{"tags":["z1"]}` || s.ifMatch != "" {
+		t.Errorf("sent %s with If-Match %q, want {\"tags\":[\"z1\"]} with none", s.sent, s.ifMatch)
+	}
+}
+
+// The read needs View on the Contacts row, which is not the Edit the save
+// needs, so the refusal names View.
+func TestContactsTagsWithATokenThatCannotViewContacts(t *testing.T) {
+	s := &tagSetServer{readStatus: http.StatusForbidden, readErr: `{"message":"This token cannot do that.","reason":"missing_ability"}`}
+	h := tagSetHarness(t, s)
+
+	_, stderr, code := h.run("contacts", "tags", anaID, "--add", "z1", "--env", "local")
+
+	if code != 3 {
+		t.Errorf("exit %d, want 3", code)
+	}
+	want := "The token in BASA_TOKEN cannot view contacts, which basa reads before changing their tags.\n" +
+		"Create a token with View ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// basa's own wording replaces the server's 404, on the read or on a save the
+// contact left in the middle of, but --json keeps the server's request id.
+func TestContactsTagsJSONNotFoundKeepsTheRequestID(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		server  *tagSetServer
+		message string
+	}{
+		{"on the read",
+			&tagSetServer{readStatus: http.StatusNotFound, readErr: `{"message":"Not found.","reason":"not_found","request_id":"01JQ404"}`},
+			"Acme Agency has no contact " + anaID + "."},
+		{"on the save",
+			&tagSetServer{goneAfterPut: true, putStatus: http.StatusNotFound, putBody: `{"message":"Not found.","reason":"not_found","request_id":"01JQ404"}`},
+			"Acme Agency has no contact " + anaID + " any more: it was removed while basa was saving its tags."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := tagSetHarness(t, tc.server)
+
+			stdout, _, code := h.run("contacts", "tags", anaID, "--add", "z1", "--env", "local", "--json")
+
+			if code != 2 {
+				t.Errorf("exit %d, want 2", code)
+			}
+			var payload struct {
+				Error map[string]string `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+			}
+			want := map[string]string{"message": tc.message, "reason": "not_found", "request_id": "01JQ404"}
+			for k, v := range want {
+				if payload.Error[k] != v {
+					t.Errorf("error.%s = %q, want %q", k, payload.Error[k], v)
+				}
+			}
+		})
+	}
+}
+
+// A 404 on the save is told apart by reading again. When that read is itself
+// refused (here, rate limited), basa cannot tell, and says what stopped it
+// rather than calling the server one without tags.
+func TestContactsTagsWhenTheCheckAfterA404Fails(t *testing.T) {
+	s := &tagSetServer{putStatus: http.StatusNotFound, putBody: `{"message":"Not found."}`,
+		rereadStatus: http.StatusTooManyRequests, readErr: `{"message":"Too many requests.","reason":"rate_limited"}`}
+	h := tagSetHarness(t, s)
+
+	_, stderr, code := h.run("contacts", "tags", anaID, "--add", "z1", "--env", "local")
+
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if want := "Too many requests.\nWait a minute and try again.\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// --json answers with the contact even when nothing had to change, so a
+// script reads one shape either way.
+func TestContactsTagsJSONWithNothingToChange(t *testing.T) {
+	s := &tagSetServer{}
+	h := tagSetHarness(t, s)
+
+	stdout, _, code := h.run("contacts", "tags", anaID, "--add", "k3Xq9", "--env", "local", "--json")
+
+	if code != 0 {
+		t.Errorf("exit %d, want 0", code)
+	}
+	var payload struct {
+		Data struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Tags []struct {
+				ID string `json:"id"`
+			} `json:"tags"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+	}
+	if payload.Data.ID != anaID || payload.Data.Name != "Ana Souza" || len(payload.Data.Tags) != 2 || payload.Data.Tags[0].ID != "k3Xq9" {
+		t.Errorf("stdout = %s, want Ana Souza with k3Xq9 and p7Lm2", stdout)
+	}
+	if s.put() {
+		t.Error("sent a PUT, want none")
 	}
 }

@@ -36,7 +36,7 @@ func TestNotificationsShowSaysWhatItIsAbout(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 			}
-			want := "About         " + tc.kind + " zFwcw: basa " + tc.command + " show zFwcw --team Hb2Rt\n"
+			want := "About         " + tc.kind + " zFwcw: basa " + tc.command + " show zFwcw --env local --team Hb2Rt\n"
 			if !strings.Contains(stdout, want) {
 				t.Errorf("stdout:\n%s\nwant the line %q", stdout, want)
 			}
@@ -81,7 +81,7 @@ func TestNotificationsReadSaysWhatItIsAbout(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	if want := "About         deal K3mQz: basa deals show K3mQz --team Xz4mP\n"; !strings.Contains(stdout, want) {
+	if want := "About         deal K3mQz: basa deals show K3mQz --env local --team Xz4mP\n"; !strings.Contains(stdout, want) {
 		t.Errorf("stdout:\n%s\nwant the line %q", stdout, want)
 	}
 }

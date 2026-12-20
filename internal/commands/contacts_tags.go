@@ -143,14 +143,7 @@ func runContactsTags(ctx context.Context, deps *Deps, id string, change tagChang
 	// as a refusal for the role. The server's answer words it instead.
 	ct, version, err := c.ContactWithVersion(ctx, team.ID, id)
 	if err != nil {
-		if fail.CodeOf(err) == fail.CodeNotFound {
-			return &fail.Error{
-				Code: fail.CodeNotFound,
-				Msg:  fmt.Sprintf("%s has no contact %s.", team.Name, id),
-				Hint: "basa contacts list --search <name> finds a contact's id.",
-			}
-		}
-		return err
+		return tagReadError(err, env, envWasNamed(deps), team.Name, id)
 	}
 
 	current := make([]string, 0, len(ct.Tags))
@@ -171,13 +164,30 @@ func runContactsTags(ctx context.Context, deps *Deps, id string, change tagChang
 	wanted := change.apply(current)
 	if idsKnown && sameMembers(current, wanted) {
 		deps.Out.Notice("Nothing to change: %s already has those tags.", derefOr(ct.Name, id))
-		return nil
+		if !deps.Out.JSON {
+			return nil
+		}
+		// --json always answers with the contact, as `contacts show --json`
+		// gives it, so a script reads the same shape whether or not anything
+		// had to change.
+		raw, err := c.ContactRaw(ctx, team.ID, id)
+		if err != nil {
+			return tagReadError(err, env, envWasNamed(deps), team.Name, id)
+		}
+		return deps.Out.Data(raw, nil)
 	}
 
 	// Only a set worked out from the read depends on it; a whole set stands
 	// on its own and should not fail for an unrelated edit to the notes.
+	// Without a version, --add and --remove would send a set that undoes any
+	// change made since the read, which is the one thing they promise not to.
 	if change.replace {
 		version = ""
+	} else if version == "" {
+		return fail.UsageHint(
+			"The server sent no version with the contact, so basa cannot add or remove tags without risking someone else's change. Nothing was saved.",
+			"Use --set with every tag it should have instead.",
+		)
 	}
 
 	if deps.Out.JSON {
@@ -230,14 +240,39 @@ var errContactGone = errors.New("contact gone")
 
 // goneOrNotOffered tells apart the two things a 404 on the PUT can mean, by
 // reading the contact again: gone now, it left the team while basa was
-// saving; still there, the server has no such route. Any other error, or a
-// read that fails some other way, is left as it was.
+// saving; still there, the server has no such route. The PUT's own error is
+// kept alongside, so its reason and request id survive. When the second read
+// fails some other way (a 429, the network), neither is known, and that
+// failure is what the operator needs to see.
 func goneOrNotOffered(ctx context.Context, c *client.Client, teamID string, err error, id string) error {
 	if fail.CodeOf(err) != fail.CodeNotFound {
 		return err
 	}
-	if _, rerr := c.Contact(ctx, teamID, id); fail.CodeOf(rerr) == fail.CodeNotFound {
-		return errContactGone
+	_, rerr := c.Contact(ctx, teamID, id)
+	switch {
+	case rerr == nil:
+		return err
+	case fail.CodeOf(rerr) == fail.CodeNotFound:
+		return errors.Join(errContactGone, err)
+	default:
+		return rerr
+	}
+}
+
+// tagReadError words a failure of the read every tag change starts from. That
+// read needs View on the Contacts row, apart from the Edit the save needs.
+func tagReadError(err error, env string, named bool, team, id string) (reworded error) {
+	defer func() { reworded = fromServer(err, reworded) }()
+
+	switch {
+	case fail.CodeOf(err) == fail.CodeNotFound:
+		return &fail.Error{
+			Code: fail.CodeNotFound,
+			Msg:  fmt.Sprintf("%s has no contact %s.", team, id),
+			Hint: "basa contacts list --search <name> finds a contact's id.",
+		}
+	case errors.Is(err, fail.ErrMissingAbility), errors.Is(err, fail.ErrTokenScope):
+		return tokenCannot(env, named, "view contacts, which basa reads before changing their tags", "View", "Contacts")
 	}
 	return err
 }
