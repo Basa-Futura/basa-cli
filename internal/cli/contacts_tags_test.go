@@ -523,6 +523,25 @@ func TestContactsTagsWhenTheCheckAfterA404Fails(t *testing.T) {
 	}
 }
 
+// The check after a 404 is a read, so a refusal of it names View, the box a
+// read needs, not the Edit a save does.
+func TestContactsTagsWhenTheCheckAfterA404IsRefused(t *testing.T) {
+	s := &tagSetServer{putStatus: http.StatusNotFound, putBody: `{"message":"Not found."}`,
+		rereadStatus: http.StatusForbidden, readErr: `{"message":"This token cannot do that.","reason":"missing_ability"}`}
+	h := tagSetHarness(t, s)
+
+	_, stderr, code := h.run("contacts", "tags", anaID, "--add", "z1", "--env", "local")
+
+	if code != 3 {
+		t.Errorf("exit %d, want 3", code)
+	}
+	want := "The token in BASA_TOKEN cannot view contacts, which basa reads before changing their tags.\n" +
+		"Create a token with View ticked on the Contacts row in Basa under settings, then API Tokens, and use that instead.\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
 // --json answers with the contact even when nothing had to change, so a
 // script reads one shape either way.
 func TestContactsTagsJSONWithNothingToChange(t *testing.T) {

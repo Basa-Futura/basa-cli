@@ -193,7 +193,7 @@ func runContactsTags(ctx context.Context, deps *Deps, id string, change tagChang
 	if deps.Out.JSON {
 		raw, err := c.SetContactTagsRaw(ctx, team.ID, id, version, wanted)
 		if err != nil {
-			return tagSetError(goneOrNotOffered(ctx, c, team.ID, err, id), env, envWasNamed(deps), team.Name, id)
+			return tagSaveFailed(ctx, c, env, envWasNamed(deps), team, id, err)
 		}
 		deps.Out.Notice("Saved.")
 		return deps.Out.Data(raw, nil)
@@ -201,7 +201,7 @@ func runContactsTags(ctx context.Context, deps *Deps, id string, change tagChang
 
 	saved, err := c.SetContactTags(ctx, team.ID, id, version, wanted)
 	if err != nil {
-		return tagSetError(goneOrNotOffered(ctx, c, team.ID, err, id), env, envWasNamed(deps), team.Name, id)
+		return tagSaveFailed(ctx, c, env, envWasNamed(deps), team, id, err)
 	}
 
 	deps.Out.Notice("Saved.")
@@ -238,25 +238,25 @@ func sameMembers(a, b []string) bool {
 // since basa read it.
 var errContactGone = errors.New("contact gone")
 
-// goneOrNotOffered tells apart the two things a 404 on the PUT can mean, by
-// reading the contact again: gone now, it left the team while basa was
-// saving; still there, the server has no such route. The PUT's own error is
-// kept alongside, so its reason and request id survive. When the second read
-// fails some other way (a 429, the network), neither is known, and that
-// failure is what the operator needs to see.
-func goneOrNotOffered(ctx context.Context, c *client.Client, teamID string, err error, id string) error {
-	if fail.CodeOf(err) != fail.CodeNotFound {
-		return err
+// tagSaveFailed words a failed PUT. A 404 there can mean two things, told
+// apart by reading the contact again: gone now, it left the team while basa
+// was saving; still there, the server has no such route. The PUT's own error
+// is kept alongside, so its reason and request id survive. When that second
+// read fails some other way (a 403, a 429, the network), neither is known: its
+// failure is what the operator needs, worded as a read's, since it was one.
+func tagSaveFailed(ctx context.Context, c *client.Client, env string, named bool, team client.Team, id string, err error) error {
+	if fail.CodeOf(err) == fail.CodeNotFound {
+		_, rerr := c.Contact(ctx, team.ID, id)
+		switch {
+		case rerr == nil:
+			// Still there: the route is missing.
+		case fail.CodeOf(rerr) == fail.CodeNotFound:
+			err = errors.Join(errContactGone, err)
+		default:
+			return tagReadError(rerr, env, named, team.Name, id)
+		}
 	}
-	_, rerr := c.Contact(ctx, teamID, id)
-	switch {
-	case rerr == nil:
-		return err
-	case fail.CodeOf(rerr) == fail.CodeNotFound:
-		return errors.Join(errContactGone, err)
-	default:
-		return rerr
-	}
+	return tagSetError(err, env, named, team.Name, id)
 }
 
 // tagReadError words a failure of the read every tag change starts from. That
@@ -285,7 +285,7 @@ func tagsNotOffered(env string) error {
 }
 
 // tagSetError words the refusals of the PUT. A 404 has been told apart by
-// goneOrNotOffered: what is left is the route missing. The server's reason
+// tagSaveFailed: what is left is the route missing. The server's reason
 // and request id stay on whatever it returns, for --json and support.
 func tagSetError(err error, env string, named bool, team, id string) (reworded error) {
 	defer func() { reworded = fromServer(err, reworded) }()
