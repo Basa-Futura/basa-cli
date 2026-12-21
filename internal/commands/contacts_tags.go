@@ -76,6 +76,8 @@ type tagChange struct {
 }
 
 func tagChangeFrom(cmd *cobra.Command, add, remove, set []string, clear bool) (tagChange, error) {
+	// A stray comma, or a space after one ("z1, q2"), is not an id.
+	add, remove = nonBlank(add), nonBlank(remove)
 	whole := cmd.Flags().Changed("set") || clear
 	partial := len(add) > 0 || len(remove) > 0
 
@@ -99,11 +101,7 @@ func tagChangeFrom(cmd *cobra.Command, add, remove, set []string, clear bool) (t
 		if !clear {
 			// An empty --set, as `--set "$TAGS"` gives when $TAGS is empty,
 			// would take every tag off. Only --clear says that on purpose.
-			for _, id := range set {
-				if id = strings.TrimSpace(id); id != "" {
-					ids = append(ids, id)
-				}
-			}
+			ids = nonBlank(set)
 			if len(ids) == 0 {
 				return tagChange{}, fail.Usage("--set needs at least one tag id; use --clear to take every tag off.")
 			}
@@ -204,7 +202,7 @@ func runContactsTags(ctx context.Context, deps *Deps, id string, change tagChang
 	if deps.Out.JSON {
 		raw, err := c.SetContactTagsRaw(ctx, team.ID, id, version, wanted)
 		if err != nil {
-			return tagSaveFailed(ctx, c, env, envWasNamed(deps), team, id, err)
+			return tagSaveFailed(ctx, c, env, envWasNamed(deps), team, id, scopeFlags(deps, env, team), err)
 		}
 		deps.Out.Notice("Saved.")
 		return deps.Out.Data(raw, nil)
@@ -212,13 +210,25 @@ func runContactsTags(ctx context.Context, deps *Deps, id string, change tagChang
 
 	saved, err := c.SetContactTags(ctx, team.ID, id, version, wanted)
 	if err != nil {
-		return tagSaveFailed(ctx, c, env, envWasNamed(deps), team, id, err)
+		return tagSaveFailed(ctx, c, env, envWasNamed(deps), team, id, scopeFlags(deps, env, team), err)
 	}
 
 	deps.Out.Notice("Saved.")
 	return deps.Out.Data(nil, func(io.Writer) error {
 		return deps.Out.Record(contactRecord(env, team, saved))
 	})
+}
+
+// nonBlank is ids with the spaces around each dropped, and the empty ones
+// left out.
+func nonBlank(ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // unique keeps the first of each id, in order. The server refuses a repeat
@@ -255,7 +265,7 @@ var errContactGone = errors.New("contact gone")
 // is kept alongside, so its reason and request id survive. When that second
 // read fails some other way (a 403, a 429, the network), neither is known: its
 // failure is what the operator needs, worded as a read's, since it was one.
-func tagSaveFailed(ctx context.Context, c *client.Client, env string, named bool, team client.Team, id string, err error) error {
+func tagSaveFailed(ctx context.Context, c *client.Client, env string, named bool, team client.Team, id, scope string, err error) error {
 	if fail.CodeOf(err) == fail.CodeNotFound {
 		_, rerr := c.Contact(ctx, team.ID, id)
 		switch {
@@ -267,7 +277,7 @@ func tagSaveFailed(ctx context.Context, c *client.Client, env string, named bool
 			return tagReadError(rerr, env, named, team.Name, id)
 		}
 	}
-	return tagSetError(err, env, named, team.Name, id)
+	return tagSetError(err, env, named, team.Name, id, scope)
 }
 
 // tagReadError words a failure of the read every tag change starts from. That
@@ -298,7 +308,7 @@ func tagsNotOffered(env string) error {
 // tagSetError words the refusals of the PUT. A 404 has been told apart by
 // tagSaveFailed: what is left is the route missing. The server's reason
 // and request id stay on whatever it returns, for --json and support.
-func tagSetError(err error, env string, named bool, team, id string) (reworded error) {
+func tagSetError(err error, env string, named bool, team, id, scope string) (reworded error) {
 	defer func() { reworded = fromServer(err, reworded) }()
 
 	switch {
@@ -330,7 +340,7 @@ func tagSetError(err error, env string, named bool, team, id string) (reworded e
 	case errors.Is(err, fail.ErrStaleVersion):
 		return fail.UsageHint(
 			"Someone changed this contact while basa was saving its tags, so nothing was saved.",
-			fmt.Sprintf("See what changed with basa contacts show %s, then run it again.", id),
+			fmt.Sprintf("See what changed with basa contacts show %s%s, then run it again.", fail.ShellArg(id), scope),
 		)
 
 	// The server's message names the problem but not the id: it numbers the

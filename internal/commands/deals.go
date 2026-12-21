@@ -515,6 +515,22 @@ func teamNames(teams []client.Team) string {
 	return strings.Join(names, ", ")
 }
 
+// scopeFlags are the flags that put a printed command where the operator's
+// own command ran: --env when they named the environment, --team (as the
+// team's id, whatever they typed) when they gave one. With one team there is
+// nothing to pick, and with several they had to, so --team is there exactly
+// when the printed command needs it.
+func scopeFlags(deps *Deps, env string, team client.Team) string {
+	flags := ""
+	if envWasNamed(deps) {
+		flags += " --env " + fail.ShellArg(env)
+	}
+	if deps.TeamFlag != "" {
+		flags += " --team " + fail.ShellArg(team.ID)
+	}
+	return flags
+}
+
 // isNumericTeamID reports whether a --team value is a bare integer: the form
 // team ids had before the API made them opaque strings (2026-12-04).
 func isNumericTeamID(s string) bool {

@@ -202,7 +202,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 	if deps.Out.JSON {
 		raw, err := c.UpdateContactRaw(ctx, team.ID, id, version, fields)
 		if err != nil {
-			return editError(err, env, envWasNamed(deps), id)
+			return editError(err, env, envWasNamed(deps), id, scopeFlags(deps, env, team))
 		}
 		deps.Out.Notice("Saved.")
 		return deps.Out.Data(raw, nil)
@@ -210,7 +210,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 
 	ct, err := c.UpdateContact(ctx, team.ID, id, version, fields)
 	if err != nil {
-		return editError(err, env, envWasNamed(deps), id)
+		return editError(err, env, envWasNamed(deps), id, scopeFlags(deps, env, team))
 	}
 
 	deps.Out.Notice("Saved.")
@@ -228,7 +228,7 @@ func runContactsEdit(ctx context.Context, deps *Deps, id string, fields client.C
 // from the policy) gets the same words as the check before the write: one
 // can still arrive when the server sends no `can` and the token's abilities
 // say yes, as with a token from before the write abilities were split.
-func editError(err error, env string, named bool, id string) (reworded error) {
+func editError(err error, env string, named bool, id, scope string) (reworded error) {
 	defer func() { reworded = fromServer(err, reworded) }()
 
 	if errors.Is(err, fail.ErrMissingAbility) || errors.Is(err, fail.ErrTokenScope) {
@@ -239,6 +239,6 @@ func editError(err error, env string, named bool, id string) (reworded error) {
 	}
 	return fail.UsageHint(
 		"Someone changed this contact while basa was saving your edit, so nothing was saved.",
-		fmt.Sprintf("See what changed with basa contacts show %s, then run your edit again.", id),
+		fmt.Sprintf("See what changed with basa contacts show %s%s, then run your edit again.", fail.ShellArg(id), scope),
 	)
 }

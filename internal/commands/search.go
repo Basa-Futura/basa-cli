@@ -277,7 +277,7 @@ func showHint(hit client.SearchHit, deps *Deps, severalTeams bool) string {
 
 	hint := fmt.Sprintf("basa %s show %s", group, hit.ID)
 	if deps.EnvFlag != "" {
-		hint += " --env " + deps.EnvFlag
+		hint += " --env " + fail.ShellArg(deps.EnvFlag)
 	}
 	if severalTeams {
 		hint += " --team " + hit.Team

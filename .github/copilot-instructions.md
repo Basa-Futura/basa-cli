@@ -141,7 +141,14 @@ docs/INSTALL.md     install, upgrade, and why the repo is public
 **Output**
 - Only the table or the JSON goes to stdout. Every message, warning and error goes to stderr. In
   `--json` mode an error is JSON on stdout, so a pipeline can still parse it.
-- `--json` is the server's payload, passed through. The table is worded for people and may change.
+- `--json` is the server's payload, passed through: each record is the server's bytes, so a field
+  this version doesn't know still reaches the caller. The table is worded for people and may change.
+  Where the server's answer isn't the useful one, basa builds the envelope itself, on purpose and
+  documented in the README; don't flag these, and hold a new one to the same rule:
+  - `deals list --all`: every page's items in one envelope, as a single last page.
+  - `contacts delete`: the contact as read just before the DELETE, which answers with no body.
+  - `notifications read --all` with nothing unread: `{"data":{"updated":0}}`, sending no request.
+  - `contacts tags` with nothing to change: the contact as `contacts show --json` gives it.
 - **basa never retries on its own**, a 429 included: it says how long to wait and exits.
 
 **Tokens and pairing**
