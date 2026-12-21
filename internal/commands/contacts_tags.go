@@ -340,7 +340,7 @@ func tagSetError(err error, env string, named bool, team, id, scope string) (rew
 	case errors.Is(err, fail.ErrStaleVersion):
 		return fail.UsageHint(
 			"Someone changed this contact while basa was saving its tags, so nothing was saved.",
-			fmt.Sprintf("See what changed with basa contacts show %s%s, then run it again.", id, scope),
+			fmt.Sprintf("See what changed with basa contacts show %s%s, then run it again.", fail.ShellArg(id), scope),
 		)
 
 	// The server's message names the problem but not the id: it numbers the

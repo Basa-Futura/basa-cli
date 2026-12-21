@@ -239,6 +239,6 @@ func editError(err error, env string, named bool, id, scope string) (reworded er
 	}
 	return fail.UsageHint(
 		"Someone changed this contact while basa was saving your edit, so nothing was saved.",
-		fmt.Sprintf("See what changed with basa contacts show %s%s, then run your edit again.", id, scope),
+		fmt.Sprintf("See what changed with basa contacts show %s%s, then run your edit again.", fail.ShellArg(id), scope),
 	)
 }

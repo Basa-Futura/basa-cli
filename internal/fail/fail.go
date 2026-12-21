@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Exit codes. Deliberately small: the operators are not engineers, and a code
@@ -199,34 +201,51 @@ func Forbidden(msg, hint string) *Error {
 // "qa west" is possible, and printed bare it would split into two arguments.
 //
 // A value of letters, digits and the punctuation a shell leaves alone (every
-// environment and id basa sees in practice) is printed as it is. Anything else
-// is single-quoted, each apostrophe closing the quote, escaped, and reopening
-// it. A value with a control character in it uses ansiQuote instead:
+// environment and id basa sees in practice) is printed as it is, unless it
+// starts with =, which zsh expands to a command's path (=ls is /bin/ls).
+// Anything else is single-quoted, each apostrophe closing the quote, escaped,
+// and reopening it. A value with a character that should not reach the
+// terminal raw uses ansiQuote instead:
 //
 //	staging   →  staging
 //	qa west   →  'qa west'
 //	bob's     →  'bob'\''s'
 //	qa<TAB>w  →  $'qa\tw'
+//	=ls       →  '=ls'
 func ShellArg(s string) string {
-	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-") == "" {
+	if s != "" && s[0] != '=' && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-") == "" {
 		return s
 	}
-	if strings.IndexFunc(s, isControl) >= 0 {
-		return ansiQuote(s)
+	for i, r := range s {
+		if escaped(r, s[i:]) {
+			return ansiQuote(s)
+		}
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
+// escaped is whether r, the rune at the start of rest, is written as bytes
+// rather than as itself: a control character (C0, DEL or C1), a format
+// character such as a bidi override, which could reorder the printed hint,
+// or a byte that is not UTF-8, which would otherwise print as U+FFFD.
+func escaped(r rune, rest string) bool {
+	if r == utf8.RuneError {
+		_, size := utf8.DecodeRuneInString(rest)
+		return size == 1
+	}
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+}
 
 // ansiQuote writes s in the $'…' quoting bash and zsh share, for a value with
 // a control character in it. Inside '…' a tab would survive the shell but not
 // the table it is printed in (a tabwriter lays it out as spaces), and a
-// newline would end the printed line; as \t and \n they survive both.
+// newline would end the printed line; as \t and \n they survive both. Any
+// other escaped rune is written one \xHH per UTF-8 byte, since the shells
+// read at most two hex digits (\x202e is \x20 then "2e").
 func ansiQuote(s string) string {
 	var b strings.Builder
 	b.WriteString("$'")
-	for _, r := range s {
+	for i, r := range s {
 		switch {
 		case r == '\\' || r == '\'':
 			b.WriteRune('\\')
@@ -237,8 +256,11 @@ func ansiQuote(s string) string {
 			b.WriteString(`\n`)
 		case r == '\r':
 			b.WriteString(`\r`)
-		case isControl(r):
-			fmt.Fprintf(&b, `\x%02x`, r)
+		case escaped(r, s[i:]):
+			_, size := utf8.DecodeRuneInString(s[i:])
+			for j := 0; j < size; j++ {
+				fmt.Fprintf(&b, `\x%02x`, s[i+j])
+			}
 		default:
 			b.WriteRune(r)
 		}

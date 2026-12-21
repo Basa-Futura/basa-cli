@@ -41,6 +41,8 @@ var awkwardEnvs = []struct{ name, quoted string }{
 	// bash and zsh's $'…' quoting, which leaves no raw one to mangle.
 	{"qa\twest", `$'qa\twest'`},
 	{"it's\nnew", `$'it\'s\nnew'`},
+	{"=ls", `'=ls'`},
+	{"a\u202eb", `$'a\xe2\x80\xaeb'`},
 }
 
 func TestAboutQuotesTheEnvironment(t *testing.T) {
