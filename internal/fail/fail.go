@@ -195,11 +195,18 @@ func Forbidden(msg, hint string) *Error {
 }
 
 // ShellArg is s as one argument of a command printed for the operator to
-// copy. A value of letters, digits and the punctuation a shell leaves alone
-// (every environment and id basa sees in practice) is printed as it is;
-// anything else is single-quoted, with each ' written as '\”. Environment
-// names are whatever `auth login --env` was given, so "qa west" is possible,
-// and printed bare it would split into two arguments.
+// copy. Environment names are whatever `auth login --env` was given, so
+// "qa west" is possible, and printed bare it would split into two arguments.
+//
+// A value of letters, digits and the punctuation a shell leaves alone (every
+// environment and id basa sees in practice) is printed as it is. Anything else
+// is single-quoted, each apostrophe closing the quote, escaped, and reopening
+// it. A value with a control character in it uses ansiQuote instead:
+//
+//	staging   →  staging
+//	qa west   →  'qa west'
+//	bob's     →  'bob'\''s'
+//	qa<TAB>w  →  $'qa\tw'
 func ShellArg(s string) string {
 	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-") == "" {
 		return s
