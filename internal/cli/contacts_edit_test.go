@@ -410,7 +410,9 @@ func TestContactsEditWhenTheContactChangedMeanwhile(t *testing.T) {
 	  "hint":"Fetch it again, make your change to what it shows now, and send its new ETag in If-Match.",
 	  "reason":"stale_version"}`
 
-	stdout, stderr, code := h.run("contacts", "edit", anaID, "--notes", "x", "--env", "local")
+	// The hint runs on the environment and team the edit did: the team as its
+	// id, whatever --team was given as.
+	stdout, stderr, code := h.run("contacts", "edit", anaID, "--notes", "x", "--env", "local", "--team", "Acme")
 
 	if code != 1 {
 		t.Errorf("exit %d, want 1", code)
@@ -419,7 +421,7 @@ func TestContactsEditWhenTheContactChangedMeanwhile(t *testing.T) {
 		t.Errorf("stdout = %q, want nothing", stdout)
 	}
 	want := "Someone changed this contact while basa was saving your edit, so nothing was saved.\n" +
-		"See what changed with basa contacts show " + anaID + ", then run your edit again.\n"
+		"See what changed with basa contacts show " + anaID + " --env local --team Xz4mP, then run your edit again.\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}

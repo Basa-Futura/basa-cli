@@ -285,19 +285,32 @@ func TestContactsTagsAddOnAServerWithoutTagIDs(t *testing.T) {
 	}
 }
 
+// The hint runs on the environment and team the change did. --team is left
+// out when it was not given, as for one team, where there is nothing to pick.
 func TestContactsTagsChangedInBetween(t *testing.T) {
-	s := &tagSetServer{putStatus: http.StatusPreconditionFailed, putBody: `{"message":"The contact changed since you read it.","reason":"stale_version"}`}
-	h := tagSetHarness(t, s)
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		scope string
+	}{
+		{"without --team", nil, " --env local"},
+		{"with --team", []string{"--team", "Acme"}, " --env local --team Xz4mP"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &tagSetServer{putStatus: http.StatusPreconditionFailed, putBody: `{"message":"The contact changed since you read it.","reason":"stale_version"}`}
+			h := tagSetHarness(t, s)
 
-	_, stderr, code := h.run("contacts", "tags", anaID, "--add", "z1", "--env", "local")
+			_, stderr, code := h.run(append([]string{"contacts", "tags", anaID, "--add", "z1", "--env", "local"}, tc.args...)...)
 
-	if code != 1 {
-		t.Errorf("exit %d, want 1", code)
-	}
-	want := "Someone changed this contact while basa was saving its tags, so nothing was saved.\n" +
-		"See what changed with basa contacts show " + anaID + ", then run it again.\n"
-	if stderr != want {
-		t.Errorf("stderr = %q, want %q", stderr, want)
+			if code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			want := "Someone changed this contact while basa was saving its tags, so nothing was saved.\n" +
+				"See what changed with basa contacts show " + anaID + tc.scope + ", then run it again.\n"
+			if stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
+		})
 	}
 }
 
@@ -596,4 +609,40 @@ func TestContactsTagsSetWithNoIDs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// --add and --remove read their ids as --set does: spaces around an id are
+// dropped, and an empty one is no id at all, so a stray comma neither sends
+// "" to the server nor counts as a change.
+func TestContactsTagsAddAndRemoveIgnoreBlankIDs(t *testing.T) {
+	t.Run("spaces around ids", func(t *testing.T) {
+		s := &tagSetServer{putStatus: http.StatusOK, putBody: anaTaggedBody}
+		h := tagSetHarness(t, s)
+
+		_, stderr, code := h.run("contacts", "tags", anaID, "--add", "z1, q2,", "--remove", " p7Lm2 ", "--env", "local")
+
+		if code != 0 {
+			t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+		}
+		if want := `{"tags":["k3Xq9","z1","q2"]}`; s.sent != want {
+			t.Errorf("sent %s, want %s", s.sent, want)
+		}
+	})
+
+	t.Run("nothing but commas", func(t *testing.T) {
+		s := &tagSetServer{putStatus: http.StatusOK, putBody: anaTaggedBody}
+		h := tagSetHarness(t, s)
+
+		_, stderr, code := h.run("contacts", "tags", anaID, "--add", ",", "--remove", " , ", "--env", "local")
+
+		if code != 1 {
+			t.Errorf("exit %d, want 1", code)
+		}
+		if want := "Nothing to change.\nPass --add, --remove, --set or --clear. basa tags list shows the team's tag ids.\n"; stderr != want {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+		if s.put() {
+			t.Errorf("sent a PUT with %s, want none", s.sent)
+		}
+	})
 }

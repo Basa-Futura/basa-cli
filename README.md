@@ -281,6 +281,8 @@ available" when the person isn't one of your team's contacts, or you can't see t
 
 If more deals match than are shown, it says so — a partial list is never left looking complete — and
 `--all` fetches the rest, following the server's cursor page after page at its largest page size.
+With `--json`, `--all` prints every page's deals in one envelope, as a single last page: `meta.has_more`
+is `false` and there is no cursor.
 
 **Every list is read forward, a page at a time.** There is no page number and no total: when there
 is more, it says `There are more. Next: --cursor …`, with nothing after the cursor so it can be
@@ -459,7 +461,8 @@ Tags         Category: Beauty (z1), Region: LATAM (k3Xq9)
 
 `basa` reads the contact first. For `--add` and `--remove` it sends the version it read, so a change
 someone made in the meantime is never undone: nothing is saved, and `basa` says so. When the tags are
-already as asked, nothing is sent.
+already as asked, nothing is sent; with `--json` it prints the contact, as `basa contacts show --json`
+does, so a script reads the same shape either way.
 
 **It needs Edit ticked, and a role that can manage the team's tags.** Tick **Edit** on the
 **Contacts** row; without it, `tags` says so and exits `3`. Managing the team's tags, not editing
@@ -629,7 +632,9 @@ a pipeline keeps working even when a command fails, and the JSON stays parseable
 server says more. For example, `basa me` once listed every team on one `Teams` line with a `Can` line
 for the token. Against a server that reports what each team allows, it now gives each team its own
 line with what it allows, and the token's line is `Token can`. `--json` is the server's own payload
-and did not change.
+and did not change. Each record in it is exactly what the server sent; the few commands that build
+the envelope themselves (`deals list --all`, `contacts delete`, `notifications read --all` with
+nothing unread, and `contacts tags` with nothing to change) say so above.
 
 ## Exit codes
 

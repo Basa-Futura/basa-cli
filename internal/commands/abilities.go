@@ -74,7 +74,7 @@ func tokenFix(env string, named bool, box, row string) (who, fix string) {
 
 	login := "basa auth login"
 	if named {
-		login += " --env " + env
+		login += " --env " + fail.ShellArg(env)
 	}
 	return fmt.Sprintf("Your login to %s", env),
 		"Log in again and tick " + box + " on the " + row + " row: " + login

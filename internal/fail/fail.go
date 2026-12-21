@@ -8,6 +8,7 @@ package fail
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -159,7 +160,7 @@ func NotFound(msg string) *Error {
 func NotLoggedIn(env string, named bool) *Error {
 	hint := "Run: basa auth login"
 	if named {
-		hint = fmt.Sprintf("Run: basa auth login --env %s", env)
+		hint = "Run: basa auth login --env " + ShellArg(env)
 	}
 
 	return &Error{
@@ -179,7 +180,7 @@ func NotLoggedIn(env string, named bool) *Error {
 func TokenRejected(env string, named bool) *Error {
 	hint := "Run: basa auth login"
 	if named {
-		hint = fmt.Sprintf("Run: basa auth login --env %s", env)
+		hint = "Run: basa auth login --env " + ShellArg(env)
 	}
 
 	return &Error{
@@ -193,6 +194,19 @@ func Forbidden(msg, hint string) *Error {
 	return &Error{Code: CodeForbidden, Msg: msg, Hint: hint}
 }
 
+// ShellArg is s as one argument of a command printed for the operator to
+// copy. A value of letters, digits and the punctuation a shell leaves alone
+// (every environment and id basa sees in practice) is printed as it is;
+// anything else is single-quoted, with each ' written as '\”. Environment
+// names are whatever `auth login --env` was given, so "qa west" is possible,
+// and printed bare it would split into two arguments.
+func ShellArg(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // Unreachable is the most common operator failure: VPN off, wrong URL, server
 // not running. It names the environment and URL rather than surfacing a
 // transport error.
@@ -200,7 +214,7 @@ func Unreachable(env, url string) *Error {
 	return &Error{
 		Code: CodeUsage,
 		Msg:  fmt.Sprintf("Could not reach the %s environment at %s.", env, url),
-		Hint: fmt.Sprintf("Check you are on the network and the URL is right: basa auth status --env %s", env),
+		Hint: "Check you are on the network and the URL is right: basa auth status --env " + ShellArg(env),
 	}
 }
 

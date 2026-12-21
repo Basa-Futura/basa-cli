@@ -271,7 +271,7 @@ func subjectOf(n *client.Notification, env string, named bool) string {
 	}
 	cmd := fmt.Sprintf("basa %s show %s", group, s.ID)
 	if named {
-		cmd += " --env " + env
+		cmd += " --env " + fail.ShellArg(env)
 	}
 	return fmt.Sprintf("%s %s: %s --team %s", s.Type, s.ID, cmd, s.Team)
 }

@@ -101,7 +101,7 @@ func runAuthLogin(ctx context.Context, deps *Deps, url string, noBrowser bool) e
 	default:
 		return fail.UsageHint(
 			fmt.Sprintf("Environment %q is new, so basa needs its URL.", env),
-			fmt.Sprintf("Run: basa auth login --env %s --url https://<host>", env),
+			"Run: basa auth login --env "+fail.ShellArg(env)+" --url https://<host>",
 		)
 	}
 
