@@ -204,7 +204,40 @@ func ShellArg(s string) string {
 	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-") == "" {
 		return s
 	}
+	if strings.IndexFunc(s, isControl) >= 0 {
+		return ansiQuote(s)
+	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
+
+// ansiQuote writes s in the $'…' quoting bash and zsh share, for a value with
+// a control character in it. Inside '…' a tab would survive the shell but not
+// the table it is printed in (a tabwriter lays it out as spaces), and a
+// newline would end the printed line; as \t and \n they survive both.
+func ansiQuote(s string) string {
+	var b strings.Builder
+	b.WriteString("$'")
+	for _, r := range s {
+		switch {
+		case r == '\\' || r == '\'':
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case isControl(r):
+			fmt.Fprintf(&b, `\x%02x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteString("'")
+	return b.String()
 }
 
 // Unreachable is the most common operator failure: VPN off, wrong URL, server

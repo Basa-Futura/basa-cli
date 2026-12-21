@@ -36,6 +36,11 @@ func renameEnv(t *testing.T, name string) {
 var awkwardEnvs = []struct{ name, quoted string }{
 	{"qa west", `'qa west'`},
 	{"bob's", `'bob'\''s'`},
+	// A tab would be laid out as spaces by the table, and a newline would
+	// break the line, so a control character is written as its escape in
+	// bash and zsh's $'…' quoting, which leaves no raw one to mangle.
+	{"qa\twest", `$'qa\twest'`},
+	{"it's\nnew", `$'it\'s\nnew'`},
 }
 
 func TestAboutQuotesTheEnvironment(t *testing.T) {
